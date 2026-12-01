@@ -25,7 +25,8 @@ const HUMAN_COMMANDS = new Set([
   'reconfirm_showcase_snapshot',
   'schedule_approved_post',
   'cancel_schedule',
-  'record_manual_publication'
+  'record_manual_publication',
+  'restore_state_backup'
 ]);
 const DETERMINISTIC_COMMANDS = new Set([
   'reset_demo',

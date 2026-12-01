@@ -12,6 +12,7 @@ import {
   DUPLICATE_STATES,
   uniqueDuplicateAssessment
 } from './candidate-dedupe.mjs';
+import { selectFirstScreen } from '../../packages/core/src/candidate-ranking.mjs';
 import { sha256 } from '../../packages/orchestra/src/versioning.mjs';
 
 const MAX_COMMAND_HISTORY = 100;
@@ -104,11 +105,17 @@ function activeCandidates(state) {
 }
 
 function selectInboxCandidates(candidates) {
-  const pending = candidates
+  const eligible = candidates.filter(
+    (candidate) =>
+      candidate.suppression?.active !== true
+      && candidate.riskLevel !== 'blocked'
+      && !['rejected', 'held'].includes(candidate.workflowState)
+  );
+  const pending = eligible
     .filter((candidate) => candidate.workflowState === 'duplicate_review')
     .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const pendingIds = new Set(pending.map((candidate) => candidate.id));
-  const remainder = candidates
+  const remainder = eligible
     .filter((candidate) => !pendingIds.has(candidate.id))
     .sort((a, b) => b.opportunityScore - a.opportunityScore);
   return [...pending, ...remainder].slice(0, 5);
@@ -119,10 +126,53 @@ function todayFromState(state, clock) {
   const active = activeCandidates(state);
   const fullBase = toTodayReadModel({ ...state, candidates: active }, { now });
   const selected = selectInboxCandidates(active);
-  const selectedBase = toTodayReadModel({ ...state, candidates: selected }, { now });
+  const inboxSelection = selectFirstScreen(selected);
+  const inboxExclusionById = new Map(
+    (inboxSelection.excluded ?? []).map((item) => [item.candidateId, item])
+  );
   const byId = new Map(state.candidates.map((candidate) => [candidate.id, candidate]));
+  const fullReadById = new Map(
+    [...(fullBase.candidates ?? []), ...(fullBase.excluded ?? [])].map((candidate) => [candidate.id, candidate])
+  );
+  const prevExclusionById = new Map(
+    (fullBase.excluded ?? []).map((candidate) => [candidate.id, candidate.exclusionReason])
+  );
 
-  fullBase.candidates = selectedBase.candidates.map((candidate) => decorateCandidateReadModel(candidate, byId.get(candidate.id)));
+  // Map `inboxSelection.selected` directly through `fullReadById` (NOT a truncated 5-item `toTodayReadModel` call!)
+  // so `exportBundle`, `provenance`, and `computeActiveMonetizedShowcase` see ALL active `#NNN` cards (`BLOCKER-3`, `BS-60`),
+  // while `selectFirstScreen` still enforces `risk_blocked`, `owner_decision`, `owner_suppressed`, review floor, and lane caps.
+  const inboxCandidates = inboxSelection.selected
+    .map((rawCandidate) => {
+      const readModel = fullReadById.get(rawCandidate.id);
+      if (!readModel) return null;
+      const { exclusionReason: _unused, ...cleanReadModel } = readModel;
+      return decorateCandidateReadModel(cleanReadModel, byId.get(rawCandidate.id));
+    })
+    .filter(Boolean);
+  const selectedIds = new Set(inboxCandidates.map((candidate) => candidate.id));
+
+  // Form a complete disjoint partition (`today.candidates` ⊔ `today.excluded` === `active`) so 6th+ overflow
+  // and approved `#NNN` showcase cards remain reachable across views and Orchestrator dispatch!
+  fullBase.candidates = inboxCandidates;
+  fullBase.emptyReason = inboxCandidates.length === 0 ? '오늘 추천 없음' : null;
+  fullBase.excluded = active
+    .filter((rawCandidate) => !selectedIds.has(rawCandidate.id))
+    .map((rawCandidate) => {
+      const readModel = fullReadById.get(rawCandidate.id);
+      const decorated = decorateCandidateReadModel(readModel, rawCandidate);
+      return {
+        ...decorated,
+        exclusionReason:
+          prevExclusionById.get(rawCandidate.id)
+          ?? inboxExclusionById.get(rawCandidate.id)
+          ?? {
+            candidateId: rawCandidate.id,
+            stage: 'inbox_cap',
+            reason: 'beyond_first_screen',
+            detail: '유사 후보 우선 검토로 첫 화면 5개 상한을 넘었습니다.'
+          }
+      };
+    });
   fullBase.counters.observed = state.candidates.length;
   fullBase.counters.recommended = active.filter((candidate) =>
     candidate.evidenceReadiness === 'ready' && !['duplicate_review', 'held', 'rejected', 'blocked'].includes(candidate.workflowState)

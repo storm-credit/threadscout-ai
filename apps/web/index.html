@@ -34,6 +34,7 @@
           </div>
           <div class="desk-cta">
             <button id="open-add-candidate" class="primary-button" type="button">+ 제품 직접 추가</button>
+            <button id="open-backup-dialog" class="ghost-button compact" type="button">백업·복원</button>
           </div>
         </div>
 
@@ -74,6 +75,10 @@
               </label>
             </div>
             <div id="candidate-list" class="candidate-list" aria-live="polite"></div>
+            <details id="overflow-archive-block" class="detail-accordion overflow-archive-block" hidden>
+              <summary id="overflow-archive-summary">첫 화면 5개 외 보관·쇼케이스 후보</summary>
+              <div id="overflow-list" class="candidate-list accordion-inner"></div>
+            </details>
             <section id="excluded-block" class="excluded-block" hidden>
               <h3 class="section-heading">첫 화면에서 내린 억제 후보</h3>
               <div id="excluded-list" class="candidate-list"></div>
@@ -486,6 +491,51 @@
         <footer class="dialog-actions">
           <a class="ghost-button" href="/showcase">공개 쇼케이스 보기</a>
           <button id="operator-login-submit" class="primary-button" type="submit">스튜디오 잠금 해제</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="backup-dialog" class="sheet-dialog">
+      <div class="dialog-shell">
+        <header class="dialog-header">
+          <div><p class="section-kicker">Data resilience</p><h2>원장 데이터 백업 및 무결성 복원</h2></div>
+          <button class="icon-button" type="button" data-close-dialog="backup-dialog" aria-label="닫기">×</button>
+        </header>
+        <div class="form-stack">
+          <p class="form-note">모든 후보·단조 증가 <code>#NNN</code> 쇼케이스 번호·<code>BS-60</code> 무고지 잠금·일정·성과 스냅샷을 SHA-256 체크섬 봉투(<code>.json</code>)로 내보내거나 무결성 검증 후 복원합니다.</p>
+          <button id="download-backup-btn" class="primary-button" type="button">현재 원장 백업(.json) 다운로드</button>
+          <hr style="width:100%;border:0;border-top:1px solid var(--line);" />
+          <form id="restore-backup-form" class="form-stack compact-stack">
+            <label>백업 파일(.json) 선택
+              <input id="restore-backup-file" type="file" accept=".json,application/json" required />
+            </label>
+            <p class="field-hint">체크섬 변조·잘못된 날짜·<code>BS-60</code> 잠금 위반 파일은 복원 단계에서 자동 차단되며, 이미 사용된 <code>#NNN</code> 번호와 승인 해시는 단조 보존됩니다.</p>
+            <button id="restore-backup-submit" class="secondary-button" type="submit">백업 검증 및 원장 복원</button>
+          </form>
+        </div>
+        <footer class="dialog-actions">
+          <button class="ghost-button" type="button" data-close-dialog="backup-dialog">닫기</button>
+        </footer>
+      </div>
+    </dialog>
+
+    <dialog id="reset-confirm-dialog" class="sheet-dialog">
+      <form id="reset-confirm-form" class="dialog-shell">
+        <header class="dialog-header">
+          <div><p class="section-kicker">Safety gate</p><h2>실데이터 보호 · 예시 초기화 확인</h2></div>
+          <button class="icon-button" type="button" data-close-dialog="reset-confirm-dialog" aria-label="닫기">×</button>
+        </header>
+        <div class="form-stack">
+          <p id="reset-confirm-summary" class="workspace-alert"></p>
+          <button id="reset-download-backup-first" class="secondary-button" type="button">먼저 현재 백업(.json) 다운로드</button>
+          <label>진행하려면 확인 문구 <strong>예시초기화</strong>를 정확히 입력하세요
+            <input id="reset-confirm-input" name="confirmPhrase" maxlength="32" required placeholder="예시초기화" autocomplete="off" />
+          </label>
+          <p class="field-hint">이미 게시 완료되었거나 <code>BS-60</code>으로 잠긴 기록이 있는 경우, 기존 <code>#NNN</code> 쇼케이스 번호 재활용 방지를 위해 번호 카운터는 단조 유지됩니다.</p>
+        </div>
+        <footer class="dialog-actions">
+          <button class="ghost-button" type="button" data-close-dialog="reset-confirm-dialog">취소</button>
+          <button class="primary-button" type="submit">확인 후 초기화</button>
         </footer>
       </form>
     </dialog>
