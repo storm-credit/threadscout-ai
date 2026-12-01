@@ -28,6 +28,9 @@ const els = {
   evidenceCorroboration: document.querySelector('#evidence-corroboration'),
   evidenceCorroborationOrigin: document.querySelector('#evidence-corroboration-origin'),
   evidenceSubstitute: document.querySelector('#evidence-substitute'),
+  overflowArchiveBlock: document.querySelector('#overflow-archive-block'),
+  overflowArchiveSummary: document.querySelector('#overflow-archive-summary'),
+  overflowList: document.querySelector('#overflow-list'),
   excludedBlock: document.querySelector('#excluded-block'),
   excludedList: document.querySelector('#excluded-list'),
   mediaRights: document.querySelector('#media-rights'),
@@ -99,7 +102,17 @@ const els = {
   operatorTokenLabel: document.querySelector('#operator-token-label'),
   operatorTokenInput: document.querySelector('#operator-token-input'),
   operatorLoginSubmit: document.querySelector('#operator-login-submit'),
-  operatorLogoutBtn: document.querySelector('#operator-logout-btn')
+  operatorLogoutBtn: document.querySelector('#operator-logout-btn'),
+  openBackupDialogBtn: document.querySelector('#open-backup-dialog'),
+  backupDialog: document.querySelector('#backup-dialog'),
+  downloadBackupBtn: document.querySelector('#download-backup-btn'),
+  restoreBackupForm: document.querySelector('#restore-backup-form'),
+  restoreBackupFile: document.querySelector('#restore-backup-file'),
+  resetConfirmDialog: document.querySelector('#reset-confirm-dialog'),
+  resetConfirmForm: document.querySelector('#reset-confirm-form'),
+  resetConfirmSummary: document.querySelector('#reset-confirm-summary'),
+  resetConfirmInput: document.querySelector('#reset-confirm-input'),
+  resetDownloadBackupFirstBtn: document.querySelector('#reset-download-backup-first')
 };
 
 let today = null;
@@ -254,6 +267,10 @@ function suppressedCandidates() {
   return (today?.excluded ?? []).filter((candidate) => candidate.suppression?.active === true);
 }
 
+function nonSuppressedOverflowCandidates() {
+  return (today?.excluded ?? []).filter((candidate) => candidate.suppression?.active !== true);
+}
+
 function statusClass(value, kind = 'status') {
   if (kind === 'risk') return value === 'low' ? 'ok' : value === 'review' ? 'warn' : 'danger';
   if (kind === 'evidence') return value === 'ready' ? 'ok' : 'warn';
@@ -328,7 +345,7 @@ function cardTemplate(candidate) {
 
 function viewPredicate(candidate) {
   if (viewMode === 'verification') return ['duplicate_review', 'verification_needed', 'evidence_partial', 'stale', 'blocked'].includes(candidate.workflowState);
-  if (viewMode === 'drafts') return ['strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass'].includes(candidate.workflowState);
+  if (viewMode === 'drafts') return ['evidence_ready', 'strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'approved'].includes(candidate.workflowState);
   return true;
 }
 
@@ -342,10 +359,38 @@ function filterPredicate(candidate) {
 
 function renderCandidates() {
   if (!today) return;
-  const candidates = today.candidates.filter(viewPredicate).filter(filterPredicate);
+  const overflow = nonSuppressedOverflowCandidates();
+  const isUnfilteredToday = viewMode === 'today' && els.filter.value === 'all';
+  // Keep `오늘` primary inbox strictly bounded at `<= 5` (`DAILY_OPERATING_MODEL.md`, `AT-28`/`AT-29`),
+  // while `검증`, `초안`, and explicit stage-filter views include 6th+ active/approved candidates!
+  const pool = isUnfilteredToday ? today.candidates : [...today.candidates, ...overflow];
+  const candidates = pool.filter(viewPredicate).filter(filterPredicate);
   els.list.innerHTML = candidates.length
     ? candidates.map(cardTemplate).join('')
     : '<div class="empty-state">이 화면에서 지금 처리할 후보가 없습니다.<br />근거 기준을 낮춰 채우지 않습니다.</div>';
+
+  if (els.overflowArchiveBlock && els.overflowList) {
+    if (isUnfilteredToday && overflow.length > 0) {
+      const urgentOverflow = overflow.filter((c) =>
+        c.showcaseExpiry?.expiringSoon || c.showcaseExpiry?.expired || c.workflowState === 'stale'
+      );
+      const activeShowcaseOverflow = overflow.filter((c) => c.showcaseProjected === true).length;
+      els.overflowArchiveBlock.hidden = false;
+      if (urgentOverflow.length > 0) {
+        els.overflowArchiveBlock.open = true;
+      }
+      if (els.overflowArchiveSummary) {
+        const bits = [`첫 화면 5개 외 보관·쇼케이스 후보 (${overflow.length}건)`];
+        if (activeShowcaseOverflow > 0) bits.push(`공개 쇼케이스 ${activeShowcaseOverflow}건`);
+        if (urgentOverflow.length > 0) bits.push(`⚠ 만료·재검토 필요 ${urgentOverflow.length}건`);
+        els.overflowArchiveSummary.textContent = bits.join(' · ');
+      }
+      els.overflowList.innerHTML = overflow.map(cardTemplate).join('');
+    } else {
+      els.overflowArchiveBlock.hidden = true;
+      els.overflowList.innerHTML = '';
+    }
+  }
   renderSuppressed();
 }
 
@@ -860,6 +905,12 @@ const ERROR_MESSAGES = {
   dns_rebinding_blocked: () => '허용되지 않은 호스트 주소 요청이 차단되었습니다.',
   read_only_surface: () => '공개 쇼케이스 전용 모드에서는 데이터를 수정할 수 없습니다.',
   storage_lock_timeout: () => '다른 저장이 진행 중입니다. 잠시 후 다시 시도해 주세요.',
+  protected_operational_data: () => '실제 등록한 후보·쇼케이스 카드가 있어 즉시 초기화가 차단되었습니다. 백업을 먼저 저장한 뒤 확인 문구(예시초기화)를 입력해 주세요.',
+  invalid_backup_payload: () => '유효하지 않거나 손상된 백업 JSON 파일입니다.',
+  backup_checksum_mismatch: () => '백업 파일이 수정되었거나 손상되어 SHA-256 무결성 체크섬이 일치하지 않습니다.',
+  bs60_lock_violation: () => '이미 무고지 비수익으로 영구 잠긴 후보 또는 카드 번호와 충돌하여 복원이 차단되었습니다(BS-60).',
+  unsafe_secret_token_in_backup: () => '백업 파일에 허용되지 않는 시크릿 환경변수 문자열이 포함되어 차단되었습니다.',
+  candidate_capacity_exceeded: (d) => `최대 후보 보관 한도(${d.maxCandidates ?? 1000}건)에 도달했습니다. 백업을 먼저 저장한 뒤 정리해 주세요.`,
   payload_too_large: () => '보낸 내용이 너무 큽니다.',
   invalid_json: () => '요청 형식이 올바르지 않습니다.',
   route_not_allowed: () => '현재 단계에서 바로 실행할 수 없는 작업입니다.',
@@ -1337,7 +1388,7 @@ document.querySelectorAll('.preset-chip').forEach((chip) => {
   });
 });
 
-els.list.addEventListener('click', async (event) => {
+async function handleCandidateCardClick(event) {
   const card = event.target.closest('.candidate-card');
   if (!card) return;
   const candidate = candidateById(card.dataset.id);
@@ -1352,7 +1403,10 @@ els.list.addEventListener('click', async (event) => {
   } else if (isDesktopSplitMode() && !event.target.closest('button')) {
     openWorkspace(candidate.id, { autoStep: true });
   }
-});
+}
+
+els.list.addEventListener('click', handleCandidateCardClick);
+els.overflowList?.addEventListener('click', handleCandidateCardClick);
 
 els.excludedList.addEventListener('click', async (event) => {
   const card = event.target.closest('.candidate-card');
@@ -1929,12 +1983,105 @@ document.querySelectorAll('.nav-item').forEach((button) => button.addEventListen
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }));
 
+async function downloadStateBackup() {
+  try {
+    const res = await fetch('/api/backup', { headers: { accept: 'application/json' }, cache: 'no-store' });
+    if (res.status === 401) {
+      openOperatorAuthGate({ misconfigured: false });
+      return false;
+    }
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      showToast(errorToKorean(errBody));
+      return false;
+    }
+    const rawText = await res.text();
+    const blob = new Blob([rawText], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    const dateTag = new Date().toISOString().slice(0, 10);
+    anchor.href = url;
+    anchor.download = `threadscout-backup-${dateTag}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    showToast('SHA-256 체크섬이 포함된 원장 백업(.json)을 저장했습니다.');
+    return true;
+  } catch {
+    showToast('백업 다운로드에 실패했습니다.');
+    return false;
+  }
+}
+
+els.openBackupDialogBtn?.addEventListener('click', () => {
+  if (els.restoreBackupForm) els.restoreBackupForm.reset();
+  els.backupDialog?.showModal();
+});
+
+els.downloadBackupBtn?.addEventListener('click', downloadStateBackup);
+els.resetDownloadBackupFirstBtn?.addEventListener('click', downloadStateBackup);
+
+els.restoreBackupForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const file = els.restoreBackupFile?.files?.[0];
+  if (!file) {
+    showToast('복원할 백업 JSON 파일을 먼저 선택해 주세요.');
+    return;
+  }
+  let rawText;
+  try {
+    rawText = await file.text();
+  } catch {
+    showToast('선택한 백업 파일을 읽지 못했습니다.');
+    return;
+  }
+  const res = await sendCommand('restore_state_backup', { payload: { backup: rawText } });
+  if (res.ok) {
+    els.restoreBackupForm.reset();
+    els.backupDialog?.close();
+    closeWorkspaceDialog();
+    const count = res.result.restoreSummary?.restoredCandidateCount ?? 0;
+    showToast(`백업 무결성 검증 통과 — 후보 ${count}건을 복원했습니다.`);
+  }
+});
+
 document.querySelector('#reset-demo').addEventListener('click', async () => {
+  const p = today?.protectedData;
+  if (p?.hasProtectedData) {
+    if (els.resetConfirmSummary) {
+      const parts = [
+        `실제 등록 후보 ${p.nonSyntheticCount}건`,
+        `누적 발급 쇼케이스 번호 ${p.monotonicNextCardNumber ?? p.allocatedCardCount ?? 0}건`,
+        `일정 ${p.scheduleCount}건`,
+        `성과 ${p.outcomeCount ?? 0}건`,
+        `억제 규칙 ${p.suppressionRuleCount ?? 0}건`
+      ];
+      if (p.hasIrreversiblePublicationHistory) {
+        parts.push('외부 게시·BS-60 영구이력 존재');
+      }
+      els.resetConfirmSummary.textContent = `현재 ${parts.join(' · ')}이(가) 보호되고 있습니다. 오클릭 방지를 위해 백업 저장 후 확인 문구를 입력해야 초기화됩니다.`;
+    }
+    if (els.resetConfirmInput) els.resetConfirmInput.value = '';
+    els.resetConfirmDialog?.showModal();
+    return;
+  }
   if (!confirm('서버에 저장된 로컬 상태를 예시 초기값으로 되돌릴까요?')) return;
   const result = await sendCommand('reset_demo');
   if (result.ok) {
     closeWorkspaceDialog();
     showToast('서버 예시 상태를 초기화했습니다.');
+  }
+});
+
+els.resetConfirmForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const confirmPhrase = String(els.resetConfirmInput?.value ?? '').trim();
+  const result = await sendCommand('reset_demo', { payload: { confirmPhrase } });
+  if (result.ok) {
+    els.resetConfirmDialog?.close();
+    closeWorkspaceDialog();
+    showToast('확인 문구 검증 후 서버 상태를 예시 초기값으로 되돌렸습니다.');
   }
 });
 

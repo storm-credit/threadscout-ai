@@ -46,6 +46,15 @@ import {
   createOutcomeSnapshot
 } from '../../packages/core/src/analytics-learning-service.mjs';
 import {
+  MAX_BACKUP_CANDIDATES,
+  RESET_CONFIRM_PHRASE,
+  buildUpdatedSafetyLedger,
+  computeWorkingConsumedApprovalHashes,
+  createEmptySafetyLedger,
+  evaluateProtectedOperationalData,
+  validateAndMergeRestoredState
+} from '../../packages/core/src/state-backup-service.mjs';
+import {
   buildApprovedExportBundle,
   buildCandidateProvenance
 } from '../../packages/core/src/provenance-lineage.mjs';
@@ -1847,6 +1856,7 @@ export function toTodayReadModel(state, { now } = {}) {
     });
 
   const analytics = buildLearningSummary(state.outcomeSnapshots ?? [], state.candidates ?? []);
+  const protectedData = evaluateProtectedOperationalData(state);
 
   // Advisory rolling commercial-post ratio over the most recent 20 published schedules (`0/0 -> NOT_MEASURED`, never a daily quota per BS-57).
   const recentPublished = allSchedules
@@ -1881,6 +1891,7 @@ export function toTodayReadModel(state, { now } = {}) {
     showcaseCount,
     expiringShowcaseCount,
     portfolioMix,
+    protectedData,
     queue,
     analytics,
     version: state.version,
@@ -1942,17 +1953,84 @@ function applyCommandToState(state, request, clock) {
   }
 
   if (command === 'reset_demo') {
+    const protectedInfo = evaluateProtectedOperationalData(state);
+    const confirmPhrase = String(request.payload?.confirmPhrase ?? '').trim();
+    if (protectedInfo.hasProtectedData && confirmPhrase !== RESET_CONFIRM_PHRASE) {
+      throw new ApplicationCommandError(
+        'Protected operational records exist; download a backup first and supply confirmPhrase to reset.',
+        {
+          code: 'protected_operational_data',
+          statusCode: 409,
+          details: {
+            nonSyntheticCount: protectedInfo.nonSyntheticCount,
+            allocatedCardCount: protectedInfo.allocatedCardCount,
+            monotonicNextCardNumber: protectedInfo.monotonicNextCardNumber,
+            scheduleCount: protectedInfo.scheduleCount,
+            outcomeCount: protectedInfo.outcomeCount,
+            suppressionRuleCount: protectedInfo.suppressionRuleCount,
+            hasIrreversiblePublicationHistory: protectedInfo.hasIrreversiblePublicationHistory,
+            requiredPhrase: RESET_CONFIRM_PHRASE
+          }
+        }
+      );
+    }
+    const preservedLedger = buildUpdatedSafetyLedger(state.safetyLedger, state, {
+      resetPrePublicationCardCounter: true
+    });
     const next = createInitialApplicationState({ clock });
     next.updatedAt = nowIso(clock);
-    const response = { result: 'reset', idempotentReplay: false, today: toTodayReadModel(next) };
+    next.safetyLedger = preservedLedger;
+    next.nextCardNumber = preservedLedger.monotonicNextCardNumber;
+    next.consumedApprovalHashes = computeWorkingConsumedApprovalHashes(next, preservedLedger, {
+      includeCurrentWorkingSet: false
+    });
+    const response = {
+      result: 'reset',
+      idempotentReplay: false,
+      monotonicNextCardNumber: next.nextCardNumber,
+      today: toTodayReadModel(next)
+    };
     recordCommand(next, request, response);
     return { state: next, response, changed: true };
   }
 
+  if (command === 'restore_state_backup') {
+    const atRestore = nowIso(clock);
+    const check = validateAndMergeRestoredState(request.payload?.backup, state, {
+      now: atRestore,
+      expectedVersion: APPLICATION_STATE_VERSION,
+      assertSafe: assertPublicReadModelSafe
+    });
+    if (!check.ok) {
+      throw new ApplicationCommandError(check.message || 'Invalid state backup.', {
+        code: check.code || 'invalid_backup_payload',
+        statusCode: check.code === 'bs60_lock_violation' ? 409 : 422
+      });
+    }
+    const restored = check.mergedState;
+    const response = {
+      result: 'state_backup_restored',
+      idempotentReplay: false,
+      restoreSummary: check.summary,
+      today: toTodayReadModel(restored, { now: atRestore })
+    };
+    recordCommand(restored, request, response);
+    return { state: restored, response, changed: true };
+  }
+
   if (command === 'add_manual_candidate') {
+    if (state.candidates.length >= MAX_BACKUP_CANDIDATES) {
+      throw new ApplicationCommandError(
+        `최대 후보 보관 한도(${MAX_BACKUP_CANDIDATES}건)에 도달했습니다. 백업을 저장한 뒤 정리해 주세요.`,
+        {
+          code: 'candidate_capacity_exceeded',
+          statusCode: 422,
+          details: { maxCandidates: MAX_BACKUP_CANDIDATES }
+        }
+      );
+    }
     const candidate = createCandidate(request.payload, { clock });
     state.candidates.unshift(candidate);
-    state.candidates = state.candidates.slice(0, 10000);
     state.updatedAt = nowIso(clock);
     state.audit.push({ event: 'manual_candidate_added', candidateId: candidate.id, at: state.updatedAt });
     const response = { result: 'candidate_added', candidateId: candidate.id, today: toTodayReadModel(state) };
@@ -1966,6 +2044,7 @@ function applyCommandToState(state, request, clock) {
 
   let extraResponseFields = {};
   let customResultLabel = null;
+  let releasedUnknownScheduleId = null;
 
   if (command === 'request_verification') {
     verifyCandidate(candidate, request.payload, clock, state);
@@ -2228,7 +2307,8 @@ function applyCommandToState(state, request, clock) {
     if (res.reconciledTo === SCHEDULE_STATES.PUBLISHED && reconciledWasNonCommercial) {
       candidate.lockedNonCommercialAfterPublish = true;
     } else if (res.reconciledTo === SCHEDULE_STATES.FAILED) {
-      // `reconcileUnknownRemoteState(false)` already released `approvalHash` so the existing valid approval can reschedule cleanly.
+      // `reconcileUnknownRemoteState(false)` released `approvalHash` and exits `'unknown_remote_state'` cleanly (`UT-R2-02`).
+      releasedUnknownScheduleId = scheduleId;
     }
     bump(candidate, clock, 'schedule_unknown_reconciled', { scheduleId, reconciledTo: res.reconciledTo });
     customResultLabel = 'schedule_reconciled';
@@ -2287,6 +2367,13 @@ function applyCommandToState(state, request, clock) {
   }
 
   state.updatedAt = nowIso(clock);
+  state.safetyLedger = buildUpdatedSafetyLedger(state.safetyLedger, state, {
+    releaseUnknownScheduleId: releasedUnknownScheduleId
+  });
+  state.nextCardNumber = Math.max(Number(state.nextCardNumber ?? 0) || 0, state.safetyLedger.monotonicNextCardNumber);
+  state.consumedApprovalHashes = computeWorkingConsumedApprovalHashes(state, state.safetyLedger, {
+    includeCurrentWorkingSet: true
+  });
   state.audit.push({ event: command, candidateId: candidate.id, at: state.updatedAt, revision: candidate.revision });
   state.audit = state.audit.slice(-200);
   const resultLabel = customResultLabel ?? command;
@@ -2359,26 +2446,39 @@ export class AtomicJsonApplicationStore {
   }
 }
 
-export function assertPublicReadModelSafe(readModel) {
+const FORBIDDEN_CREDENTIAL_ENV_KEYS = [
+  'THREADS_ACCESS_TOKEN',
+  'THREADS_APP_ID',
+  'THREADS_USER_ID',
+  'NAVER_API_HUB_CLIENT_SECRET',
+  'NAVER_API_HUB_CLIENT_ID',
+  'COUPANG_WING_SECRET_KEY',
+  'COUPANG_WING_ACCESS_KEY',
+  'COUPANG_PARTNERS_SECRET_KEY',
+  'COUPANG_PARTNERS_ACCESS_KEY',
+  'GEMINI_API_KEY',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'AI_API_KEY',
+  'THREADSCOUT_OPERATOR_TOKEN',
+  'THREADSCOUT_SESSION_SECRET'
+];
+
+export function assertPublicReadModelSafe(readModel, { extraSecretValues = [], env = process.env } = {}) {
   const serialized = canonicalStringify(readModel);
-  const forbidden = [
-    'THREADS_ACCESS_TOKEN',
-    'THREADS_APP_ID',
-    'THREADS_USER_ID',
-    'NAVER_API_HUB_CLIENT_SECRET',
-    'NAVER_API_HUB_CLIENT_ID',
-    'COUPANG_WING_SECRET_KEY',
-    'COUPANG_WING_ACCESS_KEY',
-    'COUPANG_PARTNERS_SECRET_KEY',
-    'COUPANG_PARTNERS_ACCESS_KEY',
-    'GEMINI_API_KEY',
-    'OPENAI_API_KEY',
-    'ANTHROPIC_API_KEY',
-    'AI_API_KEY',
-    'THREADSCOUT_OPERATOR_TOKEN',
-    'THREADSCOUT_SESSION_SECRET',
+  const forbiddenNames = [
+    ...FORBIDDEN_CREDENTIAL_ENV_KEYS,
     'THREADSCOUT_GLOBAL_KILL_SWITCH'
   ];
-  const leaks = forbidden.filter((needle) => serialized.includes(needle));
+  const leaks = forbiddenNames.filter((needle) => serialized.includes(needle));
+
+  const runtimeSecretValues = [
+    ...FORBIDDEN_CREDENTIAL_ENV_KEYS.map((key) => String(env?.[key] ?? '').trim()),
+    ...(Array.isArray(extraSecretValues) ? extraSecretValues.map((v) => String(v ?? '').trim()) : [])
+  ].filter((val) => [...val].length >= 8);
+
+  if (runtimeSecretValues.some((secretVal) => serialized.includes(secretVal))) {
+    leaks.push('RUNTIME_SECRET_VALUE_REDACTED');
+  }
   return { ok: leaks.length === 0, leaks };
 }

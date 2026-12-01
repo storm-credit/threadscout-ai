@@ -21,6 +21,7 @@ import {
   renderShowcaseCardSvg,
   renderShowcaseOgPngBuffer
 } from '../../packages/core/src/showcase-og-renderer.mjs';
+import { createStateBackupEnvelope } from '../../packages/core/src/state-backup-service.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(currentDir, '../..');
@@ -34,6 +35,7 @@ const contentTypes = {
   '.png': 'image/png'
 };
 const MAX_JSON_BODY = 64 * 1024;
+const MAX_AUTHENTICATED_COMMAND_BODY = 16 * 1024 * 1024;
 
 const PUBLIC_SHOWCASE_STATIC_ALLOWLIST = new Set([
   '/apps/web/showcase.html',
@@ -81,12 +83,12 @@ function json(res, statusCode, value, extraHeaders = {}, method = 'GET') {
   res.end(method === 'HEAD' ? undefined : body);
 }
 
-async function readJsonBody(req) {
+async function readJsonBody(req, maxBytes = MAX_JSON_BODY) {
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_JSON_BODY) {
+    if (size > maxBytes) {
       throw new ApplicationCommandError('Request body is too large.', { code: 'payload_too_large', statusCode: 413 });
     }
     chunks.push(chunk);
@@ -266,6 +268,14 @@ export function createThreadScoutServer({
   clock,
   storeOptions = {}
 } = {}) {
+  const configuredRuntimeSecretValues = [operatorToken, sessionSecret]
+    .map((v) => String(v ?? '').trim())
+    .filter((v) => [...v].length >= 8);
+  const checkSafePayload = (payload) => assertPublicReadModelSafe(payload, {
+    extraSecretValues: configuredRuntimeSecretValues,
+    env: process.env
+  });
+
   const auth = createOperatorAuthController({
     surfaceMode,
     bindHost,
@@ -325,7 +335,7 @@ export function createThreadScoutServer({
           { cardNumber: decoded, now }
         );
     if (result?.card) {
-      const safe = assertPublicReadModelSafe(result.card);
+      const safe = checkSafePayload(result.card);
       if (!safe.ok) throw new Error(`Unsafe showcase card: ${safe.leaks.join(', ')}`);
     }
     return result;
@@ -434,7 +444,7 @@ export function createThreadScoutServer({
               store ? (await store.readState()).candidates : await readCandidatesReadOnlyJson(legacyJsonPath),
               { query, now }
             );
-        const safe = assertPublicReadModelSafe(payload);
+        const safe = checkSafePayload(payload);
         if (!safe.ok) throw new Error(`Unsafe showcase payload: ${safe.leaks.join(', ')}`);
         return json(res, 200, {
           ok: true,
@@ -558,9 +568,27 @@ export function createThreadScoutServer({
           clock: clock ? () => clock() : undefined
         });
         const preflight = toPublicWebPreflightSummary(rawReport);
-        const safe = assertPublicReadModelSafe(preflight);
+        const safe = checkSafePayload(preflight);
         if (!safe.ok) throw new Error(`Unsafe preflight payload: ${safe.leaks.join(', ')}`);
         return json(res, 200, { ok: true, preflight }, {}, method);
+      }
+
+      if (isRead && requestUrl.pathname === '/api/backup') {
+        const authCheck = auth.authenticateRequest(req, { requireCsrfForCookieMutation: false });
+        if (!authCheck.ok) {
+          const extra = authCheck.clearCookie ? { 'set-cookie': authCheck.clearCookie } : {};
+          return json(res, authCheck.statusCode, { error: authCheck.code, message: authCheck.message }, extra, method);
+        }
+        const now = (clock?.() ?? new Date()).toISOString();
+        const rawState = await store.readState();
+        const backup = createStateBackupEnvelope(rawState, {
+          exportedAt: now,
+          assertSafe: checkSafePayload
+        });
+        const dateTag = now.slice(0, 10);
+        return json(res, 200, backup, {
+          'content-disposition': `attachment; filename="threadscout-backup-${dateTag}.json"`
+        }, method);
       }
 
       if (isRead && requestUrl.pathname === '/api/today') {
@@ -570,7 +598,7 @@ export function createThreadScoutServer({
           return json(res, authCheck.statusCode, { error: authCheck.code, message: authCheck.message }, extra, method);
         }
         const today = await store.readToday();
-        const safe = assertPublicReadModelSafe(today);
+        const safe = checkSafePayload(today);
         if (!safe.ok) throw new Error(`Unsafe read model: ${safe.leaks.join(', ')}`);
         return json(res, 200, {
           ...today,
@@ -591,9 +619,16 @@ export function createThreadScoutServer({
             message: 'External kill switch is active; command mutations are halted.'
           });
         }
-        const body = await readJsonBody(req);
+        const body = await readJsonBody(req, MAX_AUTHENTICATED_COMMAND_BODY);
+        const payloadSafety = checkSafePayload(body);
+        if (!payloadSafety.ok) {
+          throw new ApplicationCommandError('Request payload contains forbidden secret tokens.', {
+            code: 'unsafe_secret_token_in_backup',
+            statusCode: 422
+          });
+        }
         const response = await orchestrator.execute(body);
-        const safe = assertPublicReadModelSafe(response.today);
+        const safe = checkSafePayload(response.today);
         if (!safe.ok) throw new Error(`Unsafe command response: ${safe.leaks.join(', ')}`);
         return json(res, 200, {
           ...response,

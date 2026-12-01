@@ -443,9 +443,14 @@ for (const mode of storageModes) {
       assert.equal(mutatedPros.body.today.portfolioMix.commercialRatio, 1);
       assert.equal(mutatedPros.body.today.portfolioMix.status, 'ad_heavy_warning');
 
-      // 4. `reset_demo` cleanly resets demo seed `cardNumber` (`null`) and `nextCardNumber` (`0` -> `#001` on next real candidate)
-      const resetRes = await cmd('g-reset-1', 'reset_demo');
+      // 4. `reset_demo` fails closed without `confirmPhrase` when protected data exists (`409`), and upon confirmation clears seed `cardNumber` while preserving monotonic `nextCardNumber` after publication (`#001` never recycled)
+      const blockedReset = await cmd('g-reset-blocked', 'reset_demo');
+      assert.equal(blockedReset.status, 409);
+      assert.equal(blockedReset.body.error, 'protected_operational_data');
+
+      const resetRes = await cmd('g-reset-1', 'reset_demo', undefined, undefined, { confirmPhrase: '예시초기화' });
       assert.equal(resetRes.status, 200);
+      assert.equal(resetRes.body.monotonicNextCardNumber, 2);
       assert.equal(resetRes.body.today.portfolioMix.status, 'NOT_MEASURED');
       for (const seedCand of resetRes.body.today.candidates) {
         assert.equal(seedCand.cardNumber, null);

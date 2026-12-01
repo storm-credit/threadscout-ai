@@ -27,6 +27,11 @@ import { applySuppressionToState } from '../../../apps/web/candidate-suppression
 import { CandidateDedupeApplicationStore } from '../../../apps/web/candidate-dedupe-store.mjs';
 import { SuppressionApplicationStore } from '../../../apps/web/candidate-suppression-store.mjs';
 import { projectPublicShowcaseCard, formatCardNumber } from '../../core/src/public-showcase-projector.mjs';
+import {
+  buildUpdatedSafetyLedger,
+  computeWorkingConsumedApprovalHashes,
+  createEmptySafetyLedger
+} from '../../core/src/state-backup-service.mjs';
 import { sha256 } from '../../orchestra/src/versioning.mjs';
 
 /**
@@ -352,8 +357,34 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     const consumedApprovalHashes = this.db.prepare('SELECT approval_hash FROM consumed_approval_hashes').all().map((row) => row.approval_hash);
     const outcomeSnapshots = this.db.prepare('SELECT snapshot_json FROM outcome_snapshots ORDER BY recorded_at DESC').all().map((row) => JSON.parse(row.snapshot_json));
 
+    let parsedSafetyLedger = createEmptySafetyLedger();
+    if (meta.safetyLedger) {
+      try { parsedSafetyLedger = JSON.parse(meta.safetyLedger); } catch { parsedSafetyLedger = createEmptySafetyLedger(); }
+    }
+    for (const bRow of budgetRows) {
+      const bKey = `${bRow.candidate_id}::${bRow.lifecycle_epoch}`;
+      const prevB = parsedSafetyLedger.lifecycleBudgets?.[bKey];
+      parsedSafetyLedger.lifecycleBudgets ??= {};
+      parsedSafetyLedger.lifecycleBudgets[bKey] = {
+        invocations: Math.max(prevB?.invocations ?? 0, bRow.invocations),
+        totalChars: Math.max(prevB?.totalChars ?? 0, bRow.input_tokens + bRow.output_tokens),
+        costKrw: Math.max(prevB?.costKrw ?? 0, bRow.cost_krw),
+        maxInvocations: Math.min(prevB?.maxInvocations ?? 16, 16),
+        maxCostKrw: Math.min(prevB?.maxCostKrw ?? 150, bRow.max_cost_krw || 150)
+      };
+      parsedSafetyLedger.maxEpochByCandidate ??= {};
+      parsedSafetyLedger.maxEpochByCandidate[bRow.candidate_id] = Math.max(
+        parsedSafetyLedger.maxEpochByCandidate[bRow.candidate_id] ?? 1,
+        bRow.lifecycle_epoch
+      );
+    }
+
     const maxCandidateCard = candidates.reduce((acc, c) => Math.max(acc, Number(c.cardNumber ?? 0)), 0);
-    const nextCardNumber = Math.max(Number(meta.nextCardNumber ?? 0), maxCandidateCard);
+    const nextCardNumber = Math.max(
+      Number(meta.nextCardNumber ?? 0),
+      Number(parsedSafetyLedger.monotonicNextCardNumber ?? 0) || 0,
+      maxCandidateCard
+    );
 
     const state = {
       version: APPLICATION_STATE_VERSION,
@@ -366,10 +397,16 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
       consumedApprovalHashes,
       outcomeSnapshots,
       suppressionRules,
+      safetyLedger: parsedSafetyLedger,
       commandHistory,
       commandOrder,
       audit
     };
+    state.safetyLedger = buildUpdatedSafetyLedger(parsedSafetyLedger, state);
+    state.nextCardNumber = state.safetyLedger.monotonicNextCardNumber;
+    state.consumedApprovalHashes = computeWorkingConsumedApprovalHashes(state, state.safetyLedger, {
+      includeCurrentWorkingSet: true
+    });
 
     return applySuppressionToState(state, { at: nowIso(this.clock) });
   }
@@ -392,6 +429,21 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       this.db.prepare(`INSERT OR REPLACE INTO store_meta(key, value) VALUES ('updatedAt', ?)`).run(state.updatedAt || now);
+      const prevLedgerRow = this.db.prepare(`SELECT value FROM store_meta WHERE key = 'safetyLedger'`).get();
+      let priorDbLedger = createEmptySafetyLedger();
+      if (prevLedgerRow?.value) {
+        try { priorDbLedger = JSON.parse(prevLedgerRow.value); } catch { priorDbLedger = createEmptySafetyLedger(); }
+      }
+      const mergedSafetyLedger = buildUpdatedSafetyLedger(priorDbLedger, state, {
+        resetPrePublicationCardCounter: isDemoReset
+      });
+      state.safetyLedger = mergedSafetyLedger;
+      state.nextCardNumber = mergedSafetyLedger.monotonicNextCardNumber;
+      state.consumedApprovalHashes = computeWorkingConsumedApprovalHashes(state, mergedSafetyLedger, {
+        includeCurrentWorkingSet: !isDemoReset
+      });
+      this.db.prepare(`INSERT OR REPLACE INTO store_meta(key, value) VALUES ('safetyLedger', ?)`).run(JSON.stringify(mergedSafetyLedger));
+
       if (isDemoReset) {
         this.db.prepare('DELETE FROM public_showcase_cards').run();
         this.db.prepare('DELETE FROM candidates').run();
@@ -399,23 +451,38 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
         this.db.prepare('DELETE FROM schedules').run();
         this.db.prepare('DELETE FROM consumed_approval_hashes').run();
         this.db.prepare('DELETE FROM outcome_snapshots').run();
-        this.db.prepare('DELETE FROM lifecycle_budgets').run();
-        this.db.prepare(`INSERT OR REPLACE INTO store_meta(key, value) VALUES ('nextCardNumber', '0')`).run();
+        this.db.prepare('DELETE FROM command_history').run();
+        // Intentionally preserve `lifecycle_budgets` across `reset_demo` (`AT-48` anti-laundering)
+        this.db.prepare(`INSERT OR REPLACE INTO store_meta(key, value) VALUES ('nextCardNumber', ?)`).run(String(mergedSafetyLedger.monotonicNextCardNumber));
         existingById.clear();
-      } else if (Number.isInteger(state.nextCardNumber) && state.nextCardNumber > 0) {
+      } else {
         const curMeta = this.db.prepare(`SELECT value FROM store_meta WHERE key = 'nextCardNumber'`).get();
-        const monotonic = Math.max(Number(curMeta?.value ?? 0), state.nextCardNumber);
+        const monotonic = Math.max(Number(curMeta?.value ?? 0), mergedSafetyLedger.monotonicNextCardNumber);
         this.db.prepare(`INSERT OR REPLACE INTO store_meta(key, value) VALUES ('nextCardNumber', ?)`).run(String(monotonic));
       }
 
-      // Preserve every historical candidate beyond any in-memory 50-item slice so `#NNN` showcase URLs
-      // and BS-60 locks are never truncated away!
       const incomingIds = new Set(state.candidates.map((c) => c.id));
+      // Rebuild `public_showcase_cards`, delete removed non-locked candidates, and clear unlocked `card_number`s BEFORE upserting
+      // so swapped/nullified unlocked `cardNumber`s never hit `UNIQUE(card_number)` and match `json` mode identically (`BLOCKER-R2-2`).
+      if (!isDemoReset) {
+        this.db.prepare('DELETE FROM public_showcase_cards').run();
+        for (const old of existingRows) {
+          if (!incomingIds.has(old.id) && old.locked_non_commercial !== 1) {
+            this.db.prepare('DELETE FROM candidates WHERE id = ?').run(old.id);
+            existingById.delete(old.id);
+          }
+        }
+        this.db.prepare('UPDATE candidates SET card_number = NULL WHERE locked_non_commercial = 0').run();
+      }
+
       const upsertCandidate = this.db.prepare(`
         INSERT INTO candidates(id, card_number, created_at, updated_at, revision, workflow_state, exact_match_status, locked_non_commercial, lifecycle_epoch, record_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
-          card_number = COALESCE(candidates.card_number, excluded.card_number),
+          card_number = CASE
+            WHEN candidates.locked_non_commercial = 1 THEN COALESCE(candidates.card_number, excluded.card_number)
+            ELSE excluded.card_number
+          END,
           updated_at = excluded.updated_at,
           revision = excluded.revision,
           workflow_state = excluded.workflow_state,
@@ -429,21 +496,24 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
         INSERT INTO lifecycle_budgets(candidate_id, lifecycle_epoch, invocations, input_tokens, output_tokens, cost_krw, max_cost_krw, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(candidate_id, lifecycle_epoch) DO UPDATE SET
-          invocations = excluded.invocations,
-          input_tokens = excluded.input_tokens,
-          output_tokens = excluded.output_tokens,
-          cost_krw = excluded.cost_krw,
+          invocations = MAX(lifecycle_budgets.invocations, excluded.invocations),
+          input_tokens = MAX(lifecycle_budgets.input_tokens, excluded.input_tokens),
+          output_tokens = MAX(lifecycle_budgets.output_tokens, excluded.output_tokens),
+          cost_krw = MAX(lifecycle_budgets.cost_krw, excluded.cost_krw),
           max_cost_krw = excluded.max_cost_krw,
           updated_at = excluded.updated_at
       `);
 
       for (const candidate of state.candidates) {
         const prior = existingById.get(candidate.id);
-        let cardNumber = prior?.card_number ?? candidate.cardNumber ?? null;
+        const priorLocked = prior?.locked_non_commercial === 1;
+        let cardNumber = priorLocked
+          ? (prior.card_number ?? candidate.cardNumber ?? null)
+          : (candidate.cardNumber ?? null);
         if (cardNumber == null && candidate.workflowState === 'approved' && ['exact', 'substitute'].includes(candidate.exactMatchStatus)) {
           cardNumber = this.#nextCardNumber();
         }
-        if (cardNumber != null) candidate.cardNumber = cardNumber;
+        candidate.cardNumber = cardNumber;
         const lockedInt = (prior?.locked_non_commercial === 1 || candidate.lockedNonCommercialAfterPublish === true) ? 1 : 0;
         candidate.lockedNonCommercialAfterPublish = lockedInt === 1;
         const epoch = candidate.lifecycleEpoch ?? prior?.lifecycle_epoch ?? 1;
@@ -473,13 +543,6 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
           Math.max(1, Number(eb.maxCostKrw ?? 150)),
           candidate.updatedAt || now
         );
-      }
-
-      for (const old of existingRows) {
-        if (!incomingIds.has(old.id) && old.locked_non_commercial !== 1) {
-          this.db.prepare('DELETE FROM public_showcase_cards WHERE candidate_id = ?').run(old.id);
-          this.db.prepare('DELETE FROM candidates WHERE id = ?').run(old.id);
-        }
       }
 
       // Sync schedules, consumed single-use approval hashes, and outcome snapshots
@@ -707,12 +770,18 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     const audit = this.db.prepare('SELECT payload_json FROM audit_events ORDER BY seq DESC LIMIT 200').all().reverse().map((r) => JSON.parse(r.payload_json));
     const updatedRow = this.db.prepare(`SELECT value FROM store_meta WHERE key = 'updatedAt'`).get();
     const nextCardRow = this.db.prepare(`SELECT value FROM store_meta WHERE key = 'nextCardNumber'`).get();
+    const ledgerRow = this.db.prepare(`SELECT value FROM store_meta WHERE key = 'safetyLedger'`).get();
+    let safetyLedger = createEmptySafetyLedger();
+    if (ledgerRow?.value) {
+      try { safetyLedger = JSON.parse(ledgerRow.value); } catch { safetyLedger = createEmptySafetyLedger(); }
+    }
     const mirror = {
       version: APPLICATION_STATE_VERSION,
       externalPublishingEnabled: false,
       fixedAgentCount: 6,
       nextCardNumber: Math.max(
         Number(nextCardRow?.value ?? 0),
+        Number(safetyLedger.monotonicNextCardNumber ?? 0) || 0,
         ...candidates.map((c) => Number(c.cardNumber ?? 0))
       ),
       candidates,
@@ -720,6 +789,7 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
       consumedApprovalHashes,
       outcomeSnapshots,
       suppressionRules,
+      safetyLedger,
       commandHistory,
       commandOrder,
       audit,

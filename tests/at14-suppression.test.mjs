@@ -435,11 +435,9 @@ test('suppression does not resolve or discard a pending duplicate review', async
     assert.equal(excluded.suppression.active, true, 'and it is independently suppressed');
     assert.match(excluded.blockers.join(' '), /유사 후보 확인 필요/, 'the duplicate blocker is still standing');
 
-    // Read-model gap, recorded in USER_SUPPRESSION_ACCEPTANCE.md: the dedupe layer decorates only
-    // the selected five with `duplicateAssessment`, so an excluded candidate does not carry it.
-    // Before this slice a pending duplicate review was always priority-included in the inbox and
-    // so never appeared under `excluded`; suppression is what first produces that combination.
-    assert.equal(excluded.duplicateAssessment, undefined, 'documents the current gap rather than asserting a fix');
+    // Slice J closed the earlier `today.excluded` decoration gap so overflow/suppressed candidates
+    // retain `duplicateAssessment` when inspected in Studio.
+    assert.equal(excluded.duplicateAssessment?.state, 'possible_duplicate', 'excluded candidate retains pending duplicateAssessment');
 
     // Restoring brings the candidate — and its assessment — back into view.
     await command(baseUrl, {

@@ -147,6 +147,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   letter-spacing: .06em;
   text-transform: uppercase;
 }
+.desk-cta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.overflow-archive-block { margin-top: 14px; }
 .desk-headline h1 {
   margin: 0;
   font-size: clamp(18px, 2.4vw, 24px);
@@ -788,7 +790,9 @@ textarea { padding: 10px 12px; resize: vertical; line-height: 1.55; }
   .desk-bar { padding: 9px 11px; gap: 7px; margin-bottom: 8px; }
   .desk-headline .eyebrow { display: none; }
   .desk-headline h1 { font-size: 16px; line-height: 1.25; }
-  .desk-cta, .desk-cta .primary-button { width: 100%; min-height: 42px; padding: 8px 12px; }
+  .desk-cta { width: 100%; flex-wrap: nowrap; }
+  .desk-cta .primary-button { flex: 1 1 auto; min-height: 42px; padding: 8px 12px; }
+  .desk-cta .ghost-button.compact { flex: 0 0 auto; min-height: 42px; padding: 8px 10px; }
   .desk-strip { padding-top: 6px; gap: 6px; }
   .metrics { grid-template-columns: repeat(4, 1fr); width: 100%; gap: 4px; }
   .metrics article { flex-direction: column; align-items: center; gap: 1px; padding: 5px 4px; }
