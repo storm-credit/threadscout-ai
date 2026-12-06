@@ -9,6 +9,7 @@
     "test": "node --test tests/*.test.mjs",
     "start": "node apps/web/server.mjs",
     "start:showcase": "node apps/web/server.mjs --surface=public_showcase",
+    "export:showcase": "node scripts/export-static-showcase.mjs",
     "orchestra:demo": "node scripts/demo-orchestra.mjs",
     "orchestra:simulate": "node scripts/simulate-sinbak-orchestra.mjs",
     "orchestra:replay": "node scripts/run-replay-runtime.mjs",

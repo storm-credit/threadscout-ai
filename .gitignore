@@ -8,3 +8,7 @@ coverage/
 *.log
 .DS_Store
 .threadscout-data/
+dist-showcase*/
+dist-showcase*.zip
+threadscout-showcase-*.zip
+graphify-out/

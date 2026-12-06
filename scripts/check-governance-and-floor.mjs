@@ -1,6 +1,7 @@
 // Executable Design Governance, Bidirectional Zero-Orphan Traceability (`DESIGN_CI_SPEC.md` §§5–8, `AT-39`),
-// Root Payload Cap & Cryptographic `agent-vs-skill.md` Extract Hash (`CLAUDE.md` §21: `<= 200` lines & `<= 25 KB`, `76e1e6d8bbd45f97`),
-// and Fail-Closed Calibrated Diff-Scoped MAOS `0.2.1` `Floor Guard` (`rules/verification-placement.md`).
+// Root Payload Cap (`<= 200` lines, `<= 16 KiB` default / `<= 25 KiB` ceiling, `<= 900` UTF-8 bytes per top-level item),
+// Active State File Cap (`<= 450` lines & `<= 35 KiB`), Cryptographic `agent-vs-skill.md` Extract Hash (`76e1e6d8bbd45f97`),
+// and Fail-Closed Calibrated Diff-Scoped MAOS `0.2.3` `Floor Guard` (`rules/verification-placement.md`, `execution-architecture.md` §4.5).
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -10,7 +11,11 @@ import { fileURLToPath } from 'node:url';
 import { AGENT_REGISTRY, validateAgentRegistry } from '../packages/orchestra/src/agent-registry.mjs';
 
 export const ROOT_MAX_LINES = 200;
+export const ROOT_DEFAULT_MAX_BYTES = 16 * 1024;
 export const ROOT_MAX_BYTES = 25 * 1024;
+export const ROOT_MAX_ITEM_BYTES = 900;
+export const STATE_MAX_LINES = 450;
+export const STATE_MAX_BYTES = 35 * 1024;
 export const EXPECTED_BOUNDARY_SHA_PREFIX = '76e1e6d8bbd45f97';
 export const MAX_LOCAL_ACTION_SPACE_TOOLS = 5;
 
@@ -42,7 +47,10 @@ const HIGH_CONFIDENCE_SECRET_PATTERNS = [
 
 const FORBIDDEN_TRACKED_PATH_PATTERNS = [
   /(?:^|\/)\.env(?:\..+)?$/i,
-  /(?:^|\/)\.threadscout-data(?:\/|$)/i
+  /(?:^|\/)\.threadscout-data(?:\/|$)/i,
+  /(?:^|\/)(?:dist-showcase[^/]*|dist)(?:\/|$)/i,
+  /(?:^|\/)(?:dist-showcase[^/]*\.zip|threadscout-showcase-[^/]*\.zip)$/i,
+  /(?:^|\/)graphify-out(?:\/|$)/i
 ];
 
 const ALLOWED_ENV_EXAMPLES = new Set(['.env.example', '.env.sample', '.env.template']);
@@ -158,7 +166,7 @@ function extractAgentVsSkillBlockShaPrefix(claudeLfText = '') {
   const blockLines = [];
   for (let i = start; i < afterLines.length; i += 1) {
     const line = afterLines[i];
-    if (line.startsWith('- ') || line.startsWith('## ') || line.startsWith('**')) break;
+    if (line.trim() !== '' && !/^\s/.test(line)) break;
     blockLines.push(line.replace(/^  /, ''));
   }
   while (blockLines.length > 0 && blockLines[blockLines.length - 1].trim() === '') {
@@ -171,15 +179,98 @@ function extractAgentVsSkillBlockShaPrefix(claudeLfText = '') {
   return { found: true, actualPrefix };
 }
 
+function stripCanonicalHashedExtractLines(normalizedLf = '') {
+  const marker = `(first 16 hex chars of sha256: \`${EXPECTED_BOUNDARY_SHA_PREFIX}\`):`;
+  const idx = normalizedLf.indexOf(marker);
+  if (idx < 0) return normalizedLf;
+
+  const before = normalizedLf.slice(0, idx + marker.length);
+  const afterLines = normalizedLf.slice(idx + marker.length).split('\n');
+  let i = 0;
+  // Skip empty lines immediately after marker colon
+  while (i < afterLines.length && afterLines[i].trim() === '') i += 1;
+  // Skip indented canonical extract lines (`rules/agent-vs-skill.md` verbatim block) up to first non-empty unindented line
+  while (i < afterLines.length) {
+    const line = afterLines[i];
+    if (line.trim() !== '' && !/^\s/.test(line)) break;
+    i += 1;
+  }
+  const rest = afterLines.slice(i).join('\n');
+  return rest ? `${before}\n${rest}` : before;
+}
+
+export function measureTopLevelItemByteSpans(normalizedLf = '') {
+  const cleaned = stripCanonicalHashedExtractLines(normalizedLf);
+  const lines = cleaned.split('\n');
+  const items = [];
+  let current = null;
+
+  const flush = () => {
+    if (!current) return;
+    while (current.lines.length > 0 && current.lines[current.lines.length - 1].trim() === '') {
+      current.lines.pop();
+    }
+    if (current.lines.length > 0) {
+      const text = current.lines.join('\n');
+      items.push({
+        startLine: current.startLine,
+        bytes: Buffer.byteLength(text, 'utf8'),
+        preview: current.lines[0].slice(0, 72)
+      });
+    }
+    current = null;
+  };
+
+  const peekNextNonEmptyLine = (fromIdx) => {
+    for (let j = fromIdx; j < lines.length; j += 1) {
+      if (lines[j].trim() !== '') return lines[j];
+    }
+    return null;
+  };
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx];
+    if (/^#{1,6}\s/.test(line)) {
+      flush();
+      continue;
+    }
+    if (line.trim() === '') {
+      if (!current) continue;
+      const nextNonEmpty = peekNextNonEmptyLine(idx + 1);
+      if (current.isListItem && nextNonEmpty && /^\s+\S/.test(nextNonEmpty)) {
+        current.lines.push('');
+        continue;
+      }
+      flush();
+      continue;
+    }
+    const isNewTopLevelBullet = /^(?:[-*]\s|\d+\.\s)/.test(line);
+    if (isNewTopLevelBullet) {
+      flush();
+      current = { startLine: idx + 1, isListItem: true, lines: [line] };
+    } else if (!current) {
+      current = { startLine: idx + 1, isListItem: false, lines: [line] };
+    } else {
+      current.lines.push(line);
+    }
+  }
+  flush();
+  return items;
+}
+
+const CANON_WAIVER_REASON_PATTERN = /\bD-?\d+\b.*(?:DECISION_LOG|AGENT_OS_ADOPTION)/i;
+
 /**
- * Pure root instruction payload & cryptographic `agent-vs-skill.md` extract evaluator (`CLAUDE.md` §21).
+ * Pure root instruction payload & cryptographic `agent-vs-skill.md` extract evaluator (`CLAUDE.md` §21, MAOS `0.2.3`).
  */
-export function evaluateRootPayloadGovernance({ rootFiles = [] } = {}) {
+export function evaluateRootPayloadGovernance({ rootFiles = [], allowCeilingReason = '' } = {}) {
   const errors = [];
   let totalLines = 0;
   let totalBytes = 0;
+  let maxItemBytes = 0;
   let claudeContent = null;
   let extractShaPrefix = null;
+  const oversizedItems = [];
 
   for (const file of rootFiles) {
     const text = String(file.content ?? '');
@@ -190,13 +281,22 @@ export function evaluateRootPayloadGovernance({ rootFiles = [] } = {}) {
     totalLines += lineCount;
     totalBytes += Buffer.byteLength(normalizedLf, 'utf8');
     if (file.name === 'CLAUDE.md') claudeContent = normalizedLf;
+
+    for (const item of measureTopLevelItemByteSpans(normalizedLf)) {
+      if (item.bytes > maxItemBytes) maxItemBytes = item.bytes;
+      if (item.bytes > ROOT_MAX_ITEM_BYTES) {
+        oversizedItems.push(`${file.name}:${item.startLine} (${item.bytes}B > ${ROOT_MAX_ITEM_BYTES}B: ${item.preview})`);
+      }
+    }
   }
 
   if (totalLines > ROOT_MAX_LINES) {
     errors.push(`Always-on root instruction payload exceeds ${ROOT_MAX_LINES} lines (${totalLines} lines).`);
   }
-  if (totalBytes > ROOT_MAX_BYTES) {
-    errors.push(`Always-on root instruction payload exceeds ${ROOT_MAX_BYTES} bytes (${totalBytes} bytes).`);
+  const hasCanonWaiver = CANON_WAIVER_REASON_PATTERN.test(String(allowCeilingReason ?? '').trim());
+  const effectiveByteCap = hasCanonWaiver ? ROOT_MAX_BYTES : ROOT_DEFAULT_MAX_BYTES;
+  if (totalBytes > effectiveByteCap) {
+    errors.push(`Always-on root instruction payload exceeds ${effectiveByteCap} bytes (${totalBytes} bytes).`);
   }
   if (!claudeContent) {
     errors.push('CLAUDE.md is missing from root payload evaluation.');
@@ -211,12 +311,41 @@ export function evaluateRootPayloadGovernance({ rootFiles = [] } = {}) {
       );
     }
   }
+  for (const desc of oversizedItems) {
+    errors.push(`Top-level root instruction item exceeds ${ROOT_MAX_ITEM_BYTES} UTF-8 bytes (${desc}).`);
+  }
 
   return Object.freeze({
     ok: errors.length === 0,
     totalLines,
     totalBytes,
+    maxItemBytes,
     extractShaPrefix,
+    errors: Object.freeze(errors)
+  });
+}
+
+/**
+ * Pure active state-file size guard (`os-state` MAOS `0.2.3`: `<= 450` lines and `<= 35,840` UTF-8 bytes).
+ */
+export function evaluateActiveStateGovernance({ content = '', fileName = 'docs/IMPLEMENTATION_STATUS.md' } = {}) {
+  const errors = [];
+  const normalizedLf = String(content ?? '').replace(/\r\n/g, '\n');
+  const lineCount = normalizedLf.endsWith('\n')
+    ? normalizedLf.slice(0, -1).split('\n').length
+    : normalizedLf.split('\n').length;
+  const byteCount = Buffer.byteLength(normalizedLf, 'utf8');
+
+  if (lineCount > STATE_MAX_LINES) {
+    errors.push(`${fileName} exceeds ${STATE_MAX_LINES} active state lines (${lineCount} lines); split historical entries verbatim into archive/.`);
+  }
+  if (byteCount > STATE_MAX_BYTES) {
+    errors.push(`${fileName} exceeds ${STATE_MAX_BYTES} active state UTF-8 bytes (${byteCount} bytes); split historical entries verbatim into archive/.`);
+  }
+  return Object.freeze({
+    ok: errors.length === 0,
+    lineCount,
+    byteCount,
     errors: Object.freeze(errors)
   });
 }
@@ -493,13 +622,25 @@ export async function runRepositoryGovernanceCheck(repoRoot) {
   }
   const rootCheck = evaluateRootPayloadGovernance({ rootFiles });
 
-  const [productRequirementsMd, traceabilityMatrixMd, b0MatrixMd, blindSpotSweepMd, acceptanceTestsMd] = await Promise.all([
+  const [
+    productRequirementsMd,
+    traceabilityMatrixMd,
+    b0MatrixMd,
+    blindSpotSweepMd,
+    acceptanceTestsMd,
+    implementationStatusMd
+  ] = await Promise.all([
     readFile(path.join(repoRoot, 'docs/spec/PRODUCT_REQUIREMENTS.md'), 'utf8'),
     readFile(path.join(repoRoot, 'docs/spec/TRACEABILITY_MATRIX.md'), 'utf8'),
     readFile(path.join(repoRoot, 'docs/spec/B0_TRACEABILITY_MATRIX.md'), 'utf8'),
     readFile(path.join(repoRoot, 'docs/spec/FINAL_BLIND_SPOT_SWEEP.md'), 'utf8'),
-    readFile(path.join(repoRoot, 'docs/spec/ACCEPTANCE_TESTS.md'), 'utf8')
+    readFile(path.join(repoRoot, 'docs/spec/ACCEPTANCE_TESTS.md'), 'utf8'),
+    readFile(path.join(repoRoot, 'docs/IMPLEMENTATION_STATUS.md'), 'utf8')
   ]);
+  const stateCheck = evaluateActiveStateGovernance({
+    content: implementationStatusMd,
+    fileName: 'docs/IMPLEMENTATION_STATUS.md'
+  });
 
   const existingSpecNames = new Set(['CLAUDE.md', 'README']);
   const candidateSpecTokens = new Set([
@@ -543,6 +684,7 @@ export async function runRepositoryGovernanceCheck(repoRoot) {
 
   const allErrors = [
     ...rootCheck.errors,
+    ...stateCheck.errors,
     ...traceCheck.errors,
     ...agentCheck.errors,
     ...floorCheck.errors
@@ -551,6 +693,7 @@ export async function runRepositoryGovernanceCheck(repoRoot) {
   return Object.freeze({
     ok: allErrors.length === 0,
     rootCheck,
+    stateCheck,
     traceCheck,
     agentCount: agentCheck.agentCount,
     agentCheck,
@@ -569,7 +712,8 @@ if (isMain) {
     process.exit(1);
   }
   console.log(
-    `Governance & Floor Guard PASS: root=${report.rootCheck.totalLines}L/${report.rootCheck.totalBytes}B (sha256:${report.rootCheck.extractShaPrefix}), `
+    `Governance & Floor Guard PASS: root=${report.rootCheck.totalLines}L/${report.rootCheck.totalBytes}B/maxItem=${report.rootCheck.maxItemBytes}B (sha256:${report.rootCheck.extractShaPrefix}), `
+    + `state=${report.stateCheck.lineCount}L/${report.stateCheck.byteCount}B, `
     + `PR/NFR=${report.traceCheck.counts.mappedPrNfr}, B0=${report.traceCheck.counts.definedB0}, `
     + `AT=${report.traceCheck.counts.definedAts}, agents=${report.agentCount} (<=5 tools), `
     + `diff=${report.floorCheck.diffStatus}, gitleaks=${report.floorCheck.gitleaksStatus}.`

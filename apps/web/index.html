@@ -498,12 +498,20 @@
     <dialog id="backup-dialog" class="sheet-dialog">
       <div class="dialog-shell">
         <header class="dialog-header">
-          <div><p class="section-kicker">Data resilience</p><h2>원장 데이터 백업 및 무결성 복원</h2></div>
+          <div><p class="section-kicker">Data &amp; Static Showcase</p><h2>원장 백업·복원 및 무서버 쇼케이스 배포</h2></div>
           <button class="icon-button" type="button" data-close-dialog="backup-dialog" aria-label="닫기">×</button>
         </header>
         <div class="form-stack">
           <p class="form-note">모든 후보·단조 증가 <code>#NNN</code> 쇼케이스 번호·<code>BS-60</code> 무고지 잠금·일정·성과 스냅샷을 SHA-256 체크섬 봉투(<code>.json</code>)로 내보내거나 무결성 검증 후 복원합니다.</p>
           <button id="download-backup-btn" class="primary-button" type="button">현재 원장 백업(.json) 다운로드</button>
+          <hr style="width:100%;border:0;border-top:1px solid var(--line);" />
+          <form id="static-showcase-export-form" class="form-stack compact-stack">
+            <label>₩0 무서버 공개 쇼케이스 도메인 주소 (https:// 필수)
+              <input id="static-showcase-origin" name="origin" type="url" maxlength="240" required placeholder="예: https://my-showcase.pages.dev" />
+            </label>
+            <p class="field-hint">내 PC를 꺼 두어도 24시간 열리는 Cloudflare Pages · Netlify Drop · GitHub Pages용 정적 번들(<code>.zip</code>)입니다. 닫힌 9필드 승인 카드·오프셋 0 광고 고지·Open Graph 배너·유효기간 자동 철회 스크립트만 포함되며 내부 점수·시크릿은 완전 배제됩니다.</p>
+            <button id="download-static-showcase-btn" class="secondary-button" type="submit">정적 쇼케이스 배포 번들(.zip) 저장</button>
+          </form>
           <hr style="width:100%;border:0;border-top:1px solid var(--line);" />
           <form id="restore-backup-form" class="form-stack compact-stack">
             <label>백업 파일(.json) 선택
