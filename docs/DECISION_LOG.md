@@ -504,3 +504,22 @@ After merging PR #30 (`59012d5`), a 3-notebook NotebookLM cross-sweep (`c1a08bb9
 - **Execution Track (`A1`):** Option 1 (`Slice G -> Slice H` sequential bounded PRs).
 - **Korean Draft Tone (`A2`):** Polite `존댓말` default (`"~못 붙입니다 / ~확인해 보세요"`) with an editorial `평서체 ~다` toggle.
 - **Unissued Raw Storefront URL Policy (`A3`):** Hard `Guardian` `block` (`INVALID_AFFILIATE_MAPPING`) when `affiliate === true` and `destinationUrl` is a known raw storefront URL (`coupang.com/vp`, `smartstore.naver.com` lacking tracking params), plus an explicit operator confirmation warning on generic shorteners (`naver.me`) without HTTP redirect fetching (`CLAUDE.md` §12).
+
+---
+
+## 2026-12-07 — Ground Korean Copy Engine & `Guardian` Prose Gate in Shared `storm-credit/novel-writing-skills` Canon (`Slice L`)
+
+### Context
+
+Following owner critique (`"noevelist에서 검수된거야?"` / `"novelist는 우리 깃허브의 공용 파일인데"`), an empirical audit of actual `buildKoreanStrategyAngles` and `buildKoreanDraftTexts` outputs against `storm-credit/novel-writing-skills` (`CORE.md` `21c42e46981aa3f7`, `skills/reading/SKILL.md` `20af20c5e599f0d5`, `skills/style/SKILL.md` `7b635859e76ffaf1`, `skills/writing/NIKL_TRANSLATIONESE_KOREAN_GUIDE.md` `e1a5d49702aa7302`, and `tools/check_prose.py`) revealed that Slice H had only adopted 10 surface regexes from an external watch note while leaving six real prose/grammar defects in ThreadScout's template combiner (nominalizer + slot-noun collisions `"…비교할 수 있음 고민이"`, dangling `[을/를] 사전 확인 필요`, Whack-a-Mole `"반대로 꼭 짚을 한계도 있다"`, `(모델 미확인)` `"기준 모델이라 구분이 분명하다"` self-contradiction & `((...))`, internal `"로컬 검토 단계"` jargon leak, and `> 200`-char wall paragraphs flagged by `check_prose.py`).
+
+### Four options reviewed & owner selection (`ask_question`)
+
+1. **Option 1 (SELECTED):** Deterministic Korean copy engine overhaul + calibrated 16-rule `storm-credit/novel-writing-skills` `Guardian` gate (`₩0` runtime preserved; non-decidable semantic `58+10α` / `Q1~Q5` prose heuristics remain `declared, not enforced` at runtime and verified via review-time cold-read + `check_prose.py`).
+2. **Option 2:** Optional lightweight LLM `Writer` API adapter + deterministic post-check bounded loop.
+3. **Option 3:** Option 1 + 3-field quick intake form + Slide-1 real-photo cover composer.
+4. **Option 4:** Audit-only report without code changes.
+
+### Impact
+
+Updates `CONTENT_OUTPUT_SPEC.md` to v1.4, rewrites `packages/core/src/korean-copy-engine.mjs` around grammatically normalized standalone clauses, short (`<= 200`-char) mobile paragraphs, Downshift everyday verbs, and `CORE.md` §6.1 unverified-identity branching, and expands `detectKoreanAiSlop` in `packages/core/src/guardian-checks.mjs` from 10 to 16 calibrated checks paired with `stays-quiet` protections.
