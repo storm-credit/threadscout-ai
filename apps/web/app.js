@@ -1010,7 +1010,7 @@ function renderDrafts(candidate) {
         <article class="draft-card ${candidate.selectedDraftId === draft.id ? 'selected' : ''}" data-draft-id="${escapeHtml(draft.id)}">
           <div class="draft-head">
             <label><input type="radio" name="active-draft" value="${escapeHtml(draft.id)}" ${candidate.selectedDraftId === draft.id || (!candidate.selectedDraftId && index === 0) ? 'checked' : ''} />${index + 1}. ${escapeHtml(draft.title)}</label>
-            <span class="status-pill">${escapeHtml(angleLabel(draft.angleId))} · ${escapeHtml(String(draft.text ?? '').length)}자</span>
+            <span class="status-pill">${escapeHtml(angleLabel(draft.angleId))} · ${escapeHtml(String([...String(draft.text ?? '')].length))}자</span>
           </div>
           <textarea rows="5" data-draft-text="${escapeHtml(draft.id)}">${escapeHtml(draft.text)}</textarea>
           ${draft.disclosure ? `<p class="muted"><strong>${hasOffsetZeroDisclosure ? '✔ 오프셋 0 서두 고지 확인됨:' : '! 서두 고지 확인 필요:'}</strong> ${escapeHtml(draft.disclosure)}</p>` : ''}
