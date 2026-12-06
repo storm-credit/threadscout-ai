@@ -106,6 +106,8 @@ const els = {
   openBackupDialogBtn: document.querySelector('#open-backup-dialog'),
   backupDialog: document.querySelector('#backup-dialog'),
   downloadBackupBtn: document.querySelector('#download-backup-btn'),
+  staticShowcaseExportForm: document.querySelector('#static-showcase-export-form'),
+  staticShowcaseOriginInput: document.querySelector('#static-showcase-origin'),
   restoreBackupForm: document.querySelector('#restore-backup-form'),
   restoreBackupFile: document.querySelector('#restore-backup-file'),
   resetConfirmDialog: document.querySelector('#reset-confirm-dialog'),
@@ -894,7 +896,7 @@ const ERROR_MESSAGES = {
   schedule_not_found: () => '해당 후보의 예약 일정을 찾을 수 없습니다.',
   publication_or_approval_required_for_outcome: () => '승인되었거나 게시 완료된 후보에만 성과 스냅샷을 기록할 수 있습니다.',
   kill_switch_active: () => '긴급 중단 스위치(Kill Switch)가 켜져 있어 예약·게시 작업이 일시 정지되었습니다.',
-  global_kill_switch_active: () => '긴급 중단 스위치(Kill Switch)가 켜져 있어 변경 명령이 일시 정지되었습니다.',
+  global_kill_switch_active: () => '긴급 중단 스위치(Kill Switch)가 켜져 있어 변경 명령 및 정적 쇼케이스 내보내기가 일시 정지되었습니다.',
   operator_auth_required: () => '운영자 세션이 만료되었거나 인증이 필요합니다. 토큰을 다시 입력해 주세요.',
   operator_auth_invalid: () => '운영자 액세스 토큰이 일치하지 않습니다.',
   operator_auth_not_configured: () => '서버에 16자 이상의 운영자 액세스 토큰이 설정되지 않아 스튜디오가 잠겨 있습니다.',
@@ -910,6 +912,8 @@ const ERROR_MESSAGES = {
   backup_checksum_mismatch: () => '백업 파일이 수정되었거나 손상되어 SHA-256 무결성 체크섬이 일치하지 않습니다.',
   bs60_lock_violation: () => '이미 무고지 비수익으로 영구 잠긴 후보 또는 카드 번호와 충돌하여 복원이 차단되었습니다(BS-60).',
   unsafe_secret_token_in_backup: () => '백업 파일에 허용되지 않는 시크릿 환경변수 문자열이 포함되어 차단되었습니다.',
+  unsafe_secret_token_in_showcase: () => '쇼케이스 데이터에 허용되지 않는 시크릿 문자열이 감지되어 정적 번들 생성이 차단되었습니다.',
+  invalid_public_origin: () => '공개 도메인 주소는 인증 정보·쿼리가 없는 유효한 https:// 주소여야 합니다(로컬 테스트용 127.0.0.1/localhost 제외).',
   candidate_capacity_exceeded: (d) => `최대 후보 보관 한도(${d.maxCandidates ?? 1000}건)에 도달했습니다. 백업을 먼저 저장한 뒤 정리해 주세요.`,
   payload_too_large: () => '보낸 내용이 너무 큽니다.',
   invalid_json: () => '요청 형식이 올바르지 않습니다.',
@@ -2016,11 +2020,55 @@ async function downloadStateBackup() {
 
 els.openBackupDialogBtn?.addEventListener('click', () => {
   if (els.restoreBackupForm) els.restoreBackupForm.reset();
+  if (els.staticShowcaseOriginInput && !els.staticShowcaseOriginInput.value.trim()) {
+    els.staticShowcaseOriginInput.value = window.location.protocol === 'https:'
+      ? window.location.origin
+      : 'https://my-showcase.pages.dev';
+  }
   els.backupDialog?.showModal();
 });
 
 els.downloadBackupBtn?.addEventListener('click', downloadStateBackup);
 els.resetDownloadBackupFirstBtn?.addEventListener('click', downloadStateBackup);
+
+els.staticShowcaseExportForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const originVal = String(els.staticShowcaseOriginInput?.value ?? '').trim();
+  if (!originVal) {
+    showToast('공개 쇼케이스 도메인 주소(https://...)를 입력해 주세요.');
+    return;
+  }
+  try {
+    const res = await fetch(`/api/showcase-export.zip?origin=${encodeURIComponent(originVal)}`, {
+      headers: { accept: 'application/zip,application/json' },
+      cache: 'no-store'
+    });
+    if (res.status === 401) {
+      openOperatorAuthGate({ misconfigured: false });
+      return;
+    }
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      showToast(errorToKorean(errBody));
+      return;
+    }
+    const zipBytes = await res.arrayBuffer();
+    const cardCount = Number(res.headers.get('x-threadscout-showcase-cards') ?? 0);
+    const blob = new Blob([zipBytes], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    const dateTag = new Date().toISOString().slice(0, 10);
+    anchor.href = url;
+    anchor.download = `threadscout-showcase-${dateTag}.zip`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    showToast(`정적 쇼케이스 배포 번들(.zip · 공개 카드 ${cardCount}건)을 저장했습니다.`);
+  } catch {
+    showToast('정적 쇼케이스 번들 다운로드에 실패했습니다.');
+  }
+});
 
 els.restoreBackupForm?.addEventListener('submit', async (event) => {
   event.preventDefault();

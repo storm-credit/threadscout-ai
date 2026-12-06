@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApplicationCommandError, assertPublicReadModelSafe } from './application-state.mjs';
-import { SuppressionApplicationStore } from './candidate-suppression-store.mjs';
+import { applySuppressionToState, SuppressionApplicationStore } from './candidate-suppression-store.mjs';
 import { ManualProductOrchestratorService } from './manual-orchestrator.mjs';
 import { SURFACE_MODES, createOperatorAuthController, normalizeHostname } from './operator-auth.mjs';
 import { SqliteApplicationStore, isNodeSqliteAvailable } from '../../packages/database/src/sqlite-store.mjs';
@@ -22,6 +22,10 @@ import {
   renderShowcaseOgPngBuffer
 } from '../../packages/core/src/showcase-og-renderer.mjs';
 import { createStateBackupEnvelope } from '../../packages/core/src/state-backup-service.mjs';
+import {
+  buildStaticShowcaseFiles,
+  encodeDeterministicZipArchive
+} from '../../packages/core/src/static-showcase-exporter.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(currentDir, '../..');
@@ -589,6 +593,55 @@ export function createThreadScoutServer({
         return json(res, 200, backup, {
           'content-disposition': `attachment; filename="threadscout-backup-${dateTag}.json"`
         }, method);
+      }
+
+      if (isRead && requestUrl.pathname === '/api/showcase-export.zip') {
+        const authCheck = auth.authenticateRequest(req, { requireCsrfForCookieMutation: false });
+        if (!authCheck.ok) {
+          const extra = authCheck.clearCookie ? { 'set-cookie': authCheck.clearCookie } : {};
+          return json(res, authCheck.statusCode, { error: authCheck.code, message: authCheck.message }, extra, method);
+        }
+        if (isGlobalKillSwitchActive()) {
+          return json(res, 503, {
+            error: 'global_kill_switch_active',
+            message: 'External kill switch is active; static showcase export is halted.'
+          }, {}, method);
+        }
+        const now = (clock?.() ?? new Date()).toISOString();
+        const requestedOrigin = requestUrl.searchParams.get('origin')
+          || String(process.env.THREADSCOUT_PUBLIC_ORIGIN || '').trim()
+          || resolveRequestOrigin(req, { trustProxy: auth.config.trustProxy === true });
+        const [rawState, baseShowcaseHtml, showcaseJsSource, cardVisualsJsSource] = await Promise.all([
+          store.readState(),
+          readFile(path.resolve(repoRoot, 'apps/web/showcase.html'), 'utf8'),
+          readFile(path.resolve(repoRoot, 'apps/web/showcase.js'), 'utf8'),
+          readFile(path.resolve(repoRoot, 'apps/web/card-visuals.js'), 'utf8')
+        ]);
+        const built = buildStaticShowcaseFiles(rawState, {
+          publicBaseUrl: requestedOrigin,
+          baseShowcaseHtml,
+          showcaseJsSource,
+          cardVisualsJsSource,
+          now,
+          killSwitchActive: false,
+          applySuppressionFn: applySuppressionToState,
+          assertSafe: checkSafePayload
+        });
+        if (!built.ok) {
+          return json(res, built.code === 'global_kill_switch_active' ? 503 : 422, {
+            error: built.code || 'invalid_public_origin',
+            message: built.message
+          }, {}, method);
+        }
+        const zipBuf = encodeDeterministicZipArchive(built.files, { mtimeIso: now });
+        const dateTag = now.slice(0, 10);
+        res.writeHead(200, securityHeaders({
+          'content-type': 'application/zip',
+          'content-length': zipBuf.length,
+          'content-disposition': `attachment; filename="threadscout-showcase-${dateTag}.zip"`,
+          'x-threadscout-showcase-cards': String(built.cardCount)
+        }));
+        return res.end(method === 'HEAD' ? undefined : zipBuf);
       }
 
       if (isRead && requestUrl.pathname === '/api/today') {
