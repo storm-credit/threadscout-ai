@@ -58,7 +58,7 @@ const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
   "font-src 'self' https://cdn.jsdelivr.net data:",
-  "img-src 'self' https: data:",
+  "img-src 'self' https: data: blob:",
   "script-src 'self'",
   "connect-src 'self'",
   "frame-ancestors 'none'",

@@ -1931,7 +1931,11 @@ function recordCommand(state, request, response) {
     fingerprint: commandFingerprint(request),
     command: request.command,
     candidateId: request.candidateId ?? null,
+    ...(response.candidateId ? { responseCandidateId: response.candidateId } : {}),
+    ...(Number.isInteger(response.revision) ? { revision: response.revision } : {}),
     result: response.result ?? 'ok',
+    ...(response.pipelineStatus ? { pipelineStatus: response.pipelineStatus } : {}),
+    ...(Array.isArray(response.completedStages) ? { completedStages: [...response.completedStages] } : {}),
     recordedAt: state.updatedAt
   };
   state.commandOrder = [...state.commandOrder.filter((id) => id !== requestId), requestId].slice(-MAX_COMMAND_HISTORY);
@@ -1939,7 +1943,7 @@ function recordCommand(state, request, response) {
   for (const id of Object.keys(state.commandHistory)) if (!keep.has(id)) delete state.commandHistory[id];
 }
 
-function applyCommandToState(state, request, clock) {
+export function applyCommandToState(state, request, clock, options = {}) {
   const requestId = cleanString(request.requestId, { required: true, max: 160, label: 'requestId' });
   const command = cleanString(request.command, { required: true, max: 80, label: 'command' });
   request = { ...request, requestId, command, payload: request.payload && typeof request.payload === 'object' ? request.payload : {} };
@@ -1949,7 +1953,19 @@ function applyCommandToState(state, request, clock) {
     if (prior.fingerprint !== commandFingerprint(request)) {
       throw new ApplicationCommandError('requestId was already used for a different command.', { code: 'idempotency_key_reused', statusCode: 409 });
     }
-    return { state, response: { result: prior.result, idempotentReplay: true, today: toTodayReadModel(state) }, changed: false };
+    return {
+      state,
+      response: {
+        result: prior.result,
+        ...((prior.responseCandidateId ?? prior.candidateId) ? { candidateId: prior.responseCandidateId ?? prior.candidateId } : {}),
+        ...(Number.isInteger(prior.revision) ? { revision: prior.revision } : {}),
+        ...(prior.pipelineStatus ? { pipelineStatus: prior.pipelineStatus } : {}),
+        ...(Array.isArray(prior.completedStages) ? { completedStages: [...prior.completedStages] } : {}),
+        idempotentReplay: true,
+        today: toTodayReadModel(state)
+      },
+      changed: false
+    };
   }
 
   if (command === 'reset_demo') {
@@ -2049,6 +2065,70 @@ function applyCommandToState(state, request, clock) {
   if (command === 'request_verification') {
     verifyCandidate(candidate, request.payload, clock, state);
     invalidateActiveSchedulesForCandidate(state, candidate.id, 'evidence_mutated_after_schedule', atNow);
+  } else if (command === 'prepare_for_approval') {
+    let requestedTone;
+    if ('draftTone' in (request.payload ?? {}) && request.payload.draftTone !== undefined && request.payload.draftTone !== '') {
+      const rawTone = String(request.payload.draftTone).trim();
+      if (![DRAFT_TONES.POLITE, DRAFT_TONES.PLAIN].includes(rawTone)) {
+        throw new ApplicationCommandError('초안 어조(draftTone)는 polite 또는 plain이어야 합니다.', {
+          code: 'invalid_input',
+          statusCode: 422,
+          details: { field: 'draftTone', rule: 'oneOf', allowed: [DRAFT_TONES.POLITE, DRAFT_TONES.PLAIN] }
+        });
+      }
+      requestedTone = rawTone;
+    }
+    const { draftTone: _ignoredTone, ...verifyPayload } = request.payload ?? {};
+    verifyCandidate(candidate, verifyPayload, clock, state);
+    invalidateActiveSchedulesForCandidate(state, candidate.id, 'evidence_mutated_after_schedule', atNow);
+
+    const dedupeOut = typeof options?.afterVerificationHook === 'function'
+      ? options.afterVerificationHook(state, candidate, clock)
+      : null;
+
+    if (dedupeOut) {
+      customResultLabel = dedupeOut.result;
+      extraResponseFields = {
+        duplicateAssessment: dedupeOut.duplicateAssessment,
+        pipelineStatus: dedupeOut.result === 'candidate_duplicate_suppressed'
+          ? 'stopped_duplicate_suppressed'
+          : 'stopped_duplicate_review',
+        completedStages: ['verifier']
+      };
+    } else {
+      const postVerifyIssue = evaluateIssueProductDecision({
+        issueSourceGrade: candidate.issueSourceGrade ?? 'none',
+        productRelationGrade: candidate.productRelationGrade ?? 'none',
+        matchState: candidate.exactMatchStatus,
+        personIdentifiedFromImageOnly: candidate.personIdentifiedFromImageOnly === true
+      });
+      const hasIdentityClaim = Boolean(
+        candidate.evidencePacket?.claimEvidence?.some((c) => c.claimId === 'claim-identity')
+      );
+      const strategyReadyNow =
+        ['verified', 'limited'].includes(candidate.verifierDecision)
+        && !['block', 'verify_more'].includes(postVerifyIssue.routeOutcome)
+        && hasIdentityClaim
+        && !['blocked', 'duplicate_review', 'suppressed_duplicate'].includes(candidate.workflowState);
+
+      if (!strategyReadyNow) {
+        customResultLabel = 'prepare_stopped_evidence_incomplete';
+        extraResponseFields = {
+          pipelineStatus: 'stopped_evidence_incomplete',
+          completedStages: ['verifier']
+        };
+      } else {
+        createStrategies(candidate, clock);
+        createDrafts(candidate, clock, requestedTone ? { tone: requestedTone } : {});
+        runGuardian(candidate, clock, state);
+        const readyForHuman = candidate.guardian?.decision === 'pass';
+        customResultLabel = readyForHuman ? 'prepared_for_approval' : 'prepare_stopped_guardian_attention';
+        extraResponseFields = {
+          pipelineStatus: readyForHuman ? 'ready_for_human_approval' : 'stopped_guardian_attention',
+          completedStages: ['verifier', 'strategist', 'writer', 'guardian']
+        };
+      }
+    }
   } else if (command === 'request_strategies') {
     createStrategies(candidate, clock);
     invalidateActiveSchedulesForCandidate(state, candidate.id, 'strategies_regenerated_after_schedule', atNow);
@@ -2431,6 +2511,36 @@ export class AtomicJsonApplicationStore {
   async readToday() {
     const state = await this.readState();
     return toTodayReadModel(state, { now: nowIso(this.clock) });
+  }
+
+  async tryReplayOrConflict(rawRequest) {
+    const reqId = String(rawRequest?.requestId ?? '').trim().replace(/\u0000/g, '').slice(0, 160);
+    if (!reqId) return null;
+    const state = await this.readState();
+    const prior = state.commandHistory?.[reqId];
+    if (!prior) return null;
+    const normalized = {
+      command: String(rawRequest?.command ?? '').trim().replace(/\u0000/g, '').slice(0, 80),
+      candidateId: rawRequest?.candidateId ?? null,
+      expectedRevision: rawRequest?.expectedRevision ?? null,
+      payload: rawRequest?.payload && typeof rawRequest.payload === 'object' ? rawRequest.payload : {}
+    };
+    if (prior.fingerprint && prior.fingerprint !== commandFingerprint(normalized)) {
+      throw new ApplicationCommandError('requestId was already used for a different command.', {
+        code: 'idempotency_key_reused',
+        statusCode: 409
+      });
+    }
+    return {
+      result: prior.result,
+      candidateId: prior.responseCandidateId ?? prior.candidateId ?? null,
+      ...(Number.isInteger(prior.revision) ? { revision: prior.revision } : {}),
+      ...(prior.duplicateAssessment ? { duplicateAssessment: prior.duplicateAssessment } : {}),
+      ...(prior.pipelineStatus ? { pipelineStatus: prior.pipelineStatus } : {}),
+      ...(Array.isArray(prior.completedStages) ? { completedStages: [...prior.completedStages] } : {}),
+      idempotentReplay: true,
+      today: await this.readToday()
+    };
   }
 
   async execute(request) {

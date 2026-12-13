@@ -1,4 +1,10 @@
-import { downloadSlideCardPng } from './card-visuals.js';
+import {
+  downloadSlide1PhotoCoverPng,
+  downloadSlideCardPng,
+  loadLocalPhotoFileImage,
+  renderSlide1PhotoCoverCanvas,
+  validateSlide1MediaEligibility
+} from './card-visuals.js';
 
 const STANDARD_DISCLOSURES = {
   naver_shopping_connect: '[광고] 이 게시물은 네이버 쇼핑커넥트 활동의 일환으로, 판매 발생 시 수수료를 제공받습니다.',
@@ -75,6 +81,16 @@ const els = {
   copyRootPost: document.querySelector('#copy-root-post'),
   downloadSlidePng: document.querySelector('#download-slide-png'),
   copyShowcaseMd: document.querySelector('#copy-showcase-md'),
+  prepareApprovalBtn: document.querySelector('#prepare-approval-btn'),
+  slide1ComposerBox: document.querySelector('#slide1-composer-box'),
+  slide1RightsHint: document.querySelector('#slide1-rights-hint'),
+  slide1ControlsRow: document.querySelector('#slide1-controls-row'),
+  slide1PhotoInput: document.querySelector('#slide1-photo-input'),
+  slide1CropFocus: document.querySelector('#slide1-crop-focus'),
+  downloadSlide1Png: document.querySelector('#download-slide1-png'),
+  slide1PreviewWrap: document.querySelector('#slide1-preview-wrap'),
+  slide1PreviewCanvas: document.querySelector('#slide1-preview-canvas'),
+  slide1PreviewMeta: document.querySelector('#slide1-preview-meta'),
   scheduleDatetime: document.querySelector('#schedule-datetime'),
   schedulePostBtn: document.querySelector('#schedule-post-btn'),
   recordManualPublishBtn: document.querySelector('#record-manual-publish-btn'),
@@ -118,6 +134,67 @@ const els = {
 };
 
 let today = null;
+const slide1PhotoByCandidate = new Map();
+
+function releaseStagedSlide1Photo(candidateId) {
+  if (!candidateId) return;
+  const prev = slide1PhotoByCandidate.get(candidateId);
+  if (prev?.image && typeof prev.image.close === 'function') {
+    try { prev.image.close(); } catch { /* ignore closed bitmap */ }
+  }
+  slide1PhotoByCandidate.delete(candidateId);
+  if (els.slide1PhotoInput && candidateId === activeCandidateId) {
+    els.slide1PhotoInput.value = '';
+  }
+}
+
+function mediaContextForCandidate(candidate) {
+  return {
+    mediaRights: candidate?.mediaRights ?? 'unknown',
+    aiGeneratedDepictsRealPerson: candidate?.aiGeneratedDepictsRealPerson === true,
+    syntheticDeceptiveBeforeAfter: candidate?.syntheticDeceptiveBeforeAfter === true
+  };
+}
+
+async function refreshSlide1Preview(candidate) {
+  if (!els.slide1PreviewWrap || !els.slide1PreviewCanvas) return;
+  const eligibility = validateSlide1MediaEligibility(mediaContextForCandidate(candidate));
+  if (!eligibility.ok || !candidate?.showcaseCard) {
+    releaseStagedSlide1Photo(candidate?.id);
+    els.slide1PreviewWrap.hidden = true;
+    if (els.downloadSlide1Png) els.downloadSlide1Png.disabled = true;
+    return;
+  }
+  const staged = slide1PhotoByCandidate.get(candidate.id);
+  if (!staged?.image) {
+    els.slide1PreviewWrap.hidden = true;
+    if (els.downloadSlide1Png) els.downloadSlide1Png.disabled = true;
+    return;
+  }
+  const cropFocus = els.slide1CropFocus?.value || staged.cropFocus || 'center';
+  staged.cropFocus = cropFocus;
+  try {
+    const { canvas } = await renderSlide1PhotoCoverCanvas(candidate.showcaseCard, {
+      imageSource: staged.image,
+      mediaContext: mediaContextForCandidate(candidate),
+      cropFocus
+    });
+    const pCtx = els.slide1PreviewCanvas.getContext('2d');
+    if (pCtx) {
+      pCtx.clearRect(0, 0, els.slide1PreviewCanvas.width, els.slide1PreviewCanvas.height);
+      pCtx.drawImage(canvas, 0, 0, els.slide1PreviewCanvas.width, els.slide1PreviewCanvas.height);
+    }
+    els.slide1PreviewWrap.hidden = false;
+    if (els.slide1PreviewMeta) {
+      els.slide1PreviewMeta.textContent = `${staged.fileName} · 1080×1350 커버 합성 미리보기 (서버 전송 없음 · 카메라 EXIF 자동 제거)`;
+    }
+    if (els.downloadSlide1Png) els.downloadSlide1Png.disabled = false;
+  } catch (err) {
+    els.slide1PreviewWrap.hidden = true;
+    if (els.downloadSlide1Png) els.downloadSlide1Png.disabled = true;
+    showToast(err?.message || '1번 슬라이드 미리보기 생성에 실패했습니다.');
+  }
+}
 let activeCandidateId = null;
 let viewMode = 'today';
 let activeStep = 1;
@@ -1149,6 +1226,24 @@ function renderApproval(candidate) {
     if (els.copyRootPost) els.copyRootPost.disabled = !candidate.exportBundle?.singleRootPostCopyText;
     if (els.downloadSlidePng) els.downloadSlidePng.disabled = !(cleanApproved && candidate.showcaseCard);
     if (els.copyShowcaseMd) els.copyShowcaseMd.disabled = !candidate.exportBundle?.showcaseMarkdown;
+    if (els.slide1ComposerBox) {
+      const eligibility = validateSlide1MediaEligibility(mediaContextForCandidate(candidate));
+      const canComposeSlide1 = cleanApproved && Boolean(candidate.showcaseCard) && eligibility.ok;
+      if (els.slide1PhotoInput) els.slide1PhotoInput.disabled = !canComposeSlide1;
+      if (els.slide1CropFocus) els.slide1CropFocus.disabled = !canComposeSlide1;
+      if (els.slide1RightsHint) {
+        els.slide1RightsHint.textContent = canComposeSlide1
+          ? '직접 촬영·라이선스 사진을 브라우저 안에서만 1080×1350 훅 커버로 합성합니다(서버 저장·외부 전송 없음).'
+          : (eligibility.reasonKo || '승인된 쇼케이스 카드에서만 1번 실사진 커버를 생성할 수 있습니다.');
+      }
+      if (!canComposeSlide1) {
+        releaseStagedSlide1Photo(candidate.id);
+        if (els.slide1PreviewWrap) els.slide1PreviewWrap.hidden = true;
+        if (els.downloadSlide1Png) els.downloadSlide1Png.disabled = true;
+      } else {
+        void refreshSlide1Preview(candidate);
+      }
+    }
     if (els.scheduleDatetime && !els.scheduleDatetime.value) {
       const nextHour = new Date(Date.now() + 60 * 60 * 1000);
       nextHour.setMinutes(0, 0, 0);
@@ -1297,6 +1392,9 @@ function renderWorkspace() {
     }
   }
   els.disclosure.value = candidate.disclosure;
+  if (els.draftToneSelect) {
+    els.draftToneSelect.value = candidate.draftTone === 'plain' ? 'plain' : 'polite';
+  }
   els.evidenceBasis.textContent = candidate.sourceMode === 'synthetic_fixture' ? '예시 근거' : '사용자 제공 · 네트워크 미검증';
   els.evidenceBasis.className = `status-pill ${candidate.evidenceReadiness === 'ready' ? 'ok' : 'warn'}`;
 
@@ -1307,6 +1405,7 @@ function renderWorkspace() {
 
   const duplicatePending = candidate.workflowState === 'duplicate_review';
   document.querySelector('#verify-evidence').disabled = duplicatePending;
+  if (els.prepareApprovalBtn) els.prepareApprovalBtn.disabled = duplicatePending;
   document.querySelector('#create-strategies').disabled =
     duplicatePending
     || !['verified', 'limited'].includes(candidate.verifierDecision)
@@ -1317,7 +1416,11 @@ function renderWorkspace() {
 }
 
 function openWorkspace(candidateId, { autoStep = true } = {}) {
+  const switchingCandidate = activeCandidateId !== candidateId;
   activeCandidateId = candidateId;
+  if (switchingCandidate && els.slide1PhotoInput) {
+    els.slide1PhotoInput.value = '';
+  }
   const candidate = candidateById(candidateId);
   if (autoStep && candidate) {
     setStudioStep(recommendedStepFor(candidate));
@@ -1506,10 +1609,7 @@ async function resolveDuplicate(decision) {
 document.querySelector('#duplicate-distinct').addEventListener('click', () => resolveDuplicate('distinct'));
 document.querySelector('#duplicate-suppress').addEventListener('click', () => resolveDuplicate('duplicate'));
 
-els.evidenceForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const candidate = candidateById(activeCandidateId);
-  if (!candidate) return;
+function collectEvidenceFormPayload() {
   const formData = new FormData(els.evidenceForm);
   const payload = Object.fromEntries(formData.entries());
   payload.affiliate = els.affiliate.checked;
@@ -1519,6 +1619,14 @@ els.evidenceForm.addEventListener('submit', async (event) => {
   if (!['owned', 'user_owned', 'licensed', 'explicitly_licensed'].includes(payload.mediaRights)) {
     payload.publishableMediaUrl = '';
   }
+  return payload;
+}
+
+els.evidenceForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const candidate = candidateById(activeCandidateId);
+  if (!candidate) return;
+  const payload = collectEvidenceFormPayload();
   const result = await sendCommand('request_verification', { candidateId: candidate.id, expectedRevision: candidate.revision, payload });
   if (!result.ok) return;
 
@@ -1537,6 +1645,47 @@ els.evidenceForm.addEventListener('submit', async (event) => {
     setStudioStep(2);
   } else {
     showToast('근거가 아직 부족합니다. 막힌 이유를 확인하세요.');
+  }
+  renderWorkspace();
+});
+
+els.prepareApprovalBtn?.addEventListener('click', async () => {
+  const candidate = candidateById(activeCandidateId);
+  if (!candidate) return;
+  const selectedTone = els.draftToneSelect?.value;
+  const payload = {
+    ...collectEvidenceFormPayload(),
+    draftTone: selectedTone === 'plain' || selectedTone === 'polite'
+      ? selectedTone
+      : (candidate.draftTone === 'plain' ? 'plain' : 'polite')
+  };
+  const result = await sendCommand('prepare_for_approval', {
+    candidateId: candidate.id,
+    expectedRevision: candidate.revision,
+    payload
+  });
+  if (!result.ok) return;
+
+  const status = result.result.pipelineStatus;
+  if (status === 'stopped_duplicate_suppressed') {
+    showToast('기존 후보와 브랜드·모델·옵션이 동일하여 중복 후보로 억제했습니다.');
+    return;
+  }
+  const updated = candidateById(candidate.id);
+  if (!updated) return;
+
+  if (status === 'stopped_duplicate_review') {
+    showToast('유사 후보가 감지되어 1단계 중복 확인에서 멈췄습니다. 먼저 서로 다른 제품인지 결정해 주세요.');
+    setStudioStep(1);
+  } else if (status === 'stopped_evidence_incomplete') {
+    showToast('근거 또는 권리 항목이 아직 부족해 1단계에서 멈췄습니다. 상단 안내를 확인하세요.');
+    setStudioStep(1);
+  } else if (status === 'stopped_guardian_attention') {
+    showToast('초안 4종까지 생성했으나 Guardian 보완·차단 항목이 있어 3단계에서 멈췄습니다.');
+    setStudioStep(3);
+  } else {
+    showToast('검증·전략·초안·Guardian 통과까지 한 번에 마쳤습니다. 초안을 확인하고 최종 승인하세요.');
+    setStudioStep(3);
   }
   renderWorkspace();
 });
@@ -1769,6 +1918,57 @@ els.downloadSlidePng?.addEventListener('click', async () => {
     showToast('스레드 2번 슬라이드용 규격·한계 요약 이미지(1080×1350 PNG)를 저장했습니다.');
   } catch (error) {
     showToast(error?.message || '요약 이미지 생성에 실패했습니다.');
+  }
+});
+
+els.slide1PhotoInput?.addEventListener('change', async () => {
+  const candidate = candidateById(activeCandidateId);
+  const file = els.slide1PhotoInput?.files?.[0] ?? null;
+  if (!candidate || !file) return;
+  try {
+    const img = await loadLocalPhotoFileImage(file);
+    releaseStagedSlide1Photo(candidate.id);
+    slide1PhotoByCandidate.set(candidate.id, {
+      fileName: file.name || 'photo.png',
+      image: img,
+      cropFocus: els.slide1CropFocus?.value || 'center'
+    });
+    await refreshSlide1Preview(candidate);
+    showToast('실물 사진을 불러와 1번 슬라이드 훅 커버 미리보기를 준비했습니다.');
+  } catch (error) {
+    releaseStagedSlide1Photo(candidate.id);
+    if (els.slide1PhotoInput) els.slide1PhotoInput.value = '';
+    if (els.slide1PreviewWrap) els.slide1PreviewWrap.hidden = true;
+    if (els.downloadSlide1Png) els.downloadSlide1Png.disabled = true;
+    showToast(error?.message || '사진 파일을 불러오지 못했습니다.');
+  }
+});
+
+els.slide1CropFocus?.addEventListener('change', () => {
+  const candidate = candidateById(activeCandidateId);
+  if (candidate) void refreshSlide1Preview(candidate);
+});
+
+els.downloadSlide1Png?.addEventListener('click', async () => {
+  const candidate = candidateById(activeCandidateId);
+  if (!candidate?.showcaseCard) {
+    showToast('승인된 쇼케이스 카드에서만 1번 실사진 커버를 저장할 수 있습니다.');
+    return;
+  }
+  const staged = slide1PhotoByCandidate.get(candidate.id);
+  if (!staged?.image) {
+    showToast('먼저 합성할 실물 사진 파일을 선택해 주세요.');
+    return;
+  }
+  try {
+    await downloadSlide1PhotoCoverPng(candidate.showcaseCard, {
+      imageSource: staged.image,
+      mediaContext: mediaContextForCandidate(candidate),
+      cropFocus: els.slide1CropFocus?.value || staged.cropFocus || 'center'
+    });
+    showToast('스레드 1번 슬라이드 실사진 훅 커버(1080×1350 PNG)를 저장했습니다.');
+  } catch (error) {
+    showToast(error?.message || '1번 실사진 커버 저장에 실패했습니다.');
   }
 });
 
