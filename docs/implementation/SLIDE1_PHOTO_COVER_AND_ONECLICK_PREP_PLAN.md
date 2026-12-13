@@ -1,0 +1,45 @@
+# Slice M Plan — Slide-1 `1080×1350` Real-Photo Hook Cover Composer & 1-Click Orchestrator Preparation
+
+## 1. Context & Baseline Authority
+
+- **Baseline `main` SHA:** `dfca21d37339c3085f43e3aa6dcf1ef516aed076` (post-merge of PR #36).
+- **Design Authorities:**
+  - `docs/spec/CONTENT_OUTPUT_SPEC.md` v1.5 (§2 client-side `1080×1350` Slide-1 Real-Photo Hook Cover + Slide-2 Inspection Card pair)
+  - `docs/spec/MEDIA_PIPELINE.md`, `docs/spec/AFFILIATE_SPEC.md` v1.3, `docs/spec/MASTER_SPEC.md` (Approval gates & Publishing model)
+  - `CLAUDE.md` §§2, 4, 5, 6, 7, 8, 9, 10, 12, 16, 18, 19, 20, 21
+- **Mapped Requirements, Blind Spots & Acceptance Criteria:**
+  - `PR-04`, `PR-05`, `PR-06`, `PR-07`, `PR-08`, `PR-09`, `PR-20`, `PR-25`, `PR-26`, `NFR-01`, `NFR-03`, `NFR-07`, `NFR-09`, `NFR-13`
+  - `BS-22`, `BS-37`, `BS-60`, `BS-61`
+  - `AT-05`, `AT-08`, `AT-17`, `AT-26`, `AT-31`, `AT-37`, `AT-45`, `AT-46`, `AT-48`
+
+## 2. Two-Pass Visual & Workflow Design (`frontend-design` & `os-preflight`)
+
+1. **Slide-1 `1080×1350` (`4:5`) Real-Photo Hook Cover (`apps/web/card-visuals.js`):**
+   - *Pass 1 Tokens:* Mineral Paper `#F7F8F6` outer frame, White `#FFFFFF` sheet, Carbon Ink `#141816` (`16.8:1`), Statutory Amber `#FFF3D1` + `#3B2600` (`12.96:1`) top-pinned verbatim disclosure (`allowEllipsis: false` 4-tier scaler), Crimson Stop `#FCEEEB` + `#7A1F16` + `#A12A1E` (`9.8:1`) disqualification hook ticket, Pine `#EDF4F0` + `#184E3B` (`9.4:1`) match & primary-strength proof, `Pretendard Variable` left-aligned typography.
+   - *Pass 2 Revision (rejecting generic dark-gradient photo overlays):* Instead of laying white text over a dark bottom gradient on the photo (which muddies bright kitchen/home product shots, obscures hinge/clip hardware, and creates unpredictable contrast), keep the framed `[photoY, photoY + photoH]` (`>= 420px`) photo stage free of dark-gradient washes and strictly non-intersecting (`zero overlap`) with the top disclosure banner (`<= photoY - 18`) and bottom `#FFFFFF` editorial dock (`>= photoY + photoH + 22`), allowing only the bounded `46px`-tall solid-backed top-left match pill and (when monetized) top-right `#NNN` pill inside `[photoY + 20, photoY + 66]`, while placing the product headline, Crimson Disqualification Hook (`verifiedLimitation`), primary corroborated strength (`verifiedPros[0]`), and Slide-2 swipe cue (`2장째 상세 판별표 넘겨보기 ›`) on the solid `#FFFFFF` dock below.
+   - *Hard Rights & Privacy Enforcement (in code, not prose-only):* `validateSlide1PhotoFile` and `renderSlide1PhotoCoverCanvas` fail closed unless (a) strict `additionalProperties: false` closed 9-field `PublicShowcaseCard` validation (`cardNumber`, `canonicalProductName`, `matchBadge`, `verifiedPros`, `verifiedLimitation`, `publishableMediaUrl`, `verifiedDestinationUrl`, `disclosureText`, `verifiedAt`) passes, (b) `mediaContext.mediaRights` (bound in studio UI to approved server `candidate.mediaRights`) is in `['owned', 'user_owned', 'licensed', 'explicitly_licensed']` with `aiGeneratedDepictsRealPerson === false` and `syntheticDeceptiveBeforeAfter === false` (`AT-05`, `AT-26`, `AT-37`, `BS-22`), and (c) the local browser-selected file has MIME type in `['image/jpeg', 'image/png', 'image/webp']`, byte size `1..20,971,520` (`<= 20 MiB`), and decoded raster dimensions `>= 240×240` (`<= 12,000×12,000`). Zero external `fetch`, zero server upload, zero container-metadata retention (JPEG APP1 EXIF/GPS/TIFF/XMP/IPTC/thumbnail segments discarded by pixel decode + Canvas `image/png` re-encoding; pixel-burned visual watermarks are unchanged), and zero `#NNN`/`쇼케이스` stamps on non-commercial cards (`BS-60`).
+2. **1-Click Orchestrator Preparation (`prepare_for_approval` + `'stale'` Rebuild Unblocking):**
+   - *Orchestrator Hub-and-Spoke Sequence (`no sibling mesh`):* `ManualProductOrchestratorService` validates the fixed 6-agent registry (`<= 5` tools each) and all 4 specialist handoff contracts (`verifier`, `strategist`, `writer`, `guardian` -> `orchestrator`), checks `store.tryReplayOrConflict(request)` *before* post-mutation `todayBefore` candidate/workflowState route eligibility checks (so HTTP retries of committed `requestId`s replay `200` and mutated-payload reuse throws `409 idempotency_key_reused` across all 5 `pipelineStatus` outcomes including `stopped_duplicate_review` and `stopped_duplicate_suppressed`), and for new `requestId`s executes `Verifier -> post-verification dedupe -> Strategist -> Writer -> Guardian` inside a single store write lock while stopping strictly **before** `review_decision` (`interrupt_before` human approval preserved). Exception-rollback atomicity rolls back 100% of in-memory mutations when any stage throws (`422 invalid_input`, `409 version_conflict`, or mid-pipeline `429 budget_exhausted`), whereas HTTP `200` business early-stop `pipelineStatus` outcomes intentionally commit the executed `Verifier` + post-verification dedupe prefix (`completedStages: ['verifier']`, charging `1` invocation).
+   - *Closed `pipelineStatus` Outcomes:*
+     - `'ready_for_human_approval'` (`completedStages: ['verifier', 'strategist', 'writer', 'guardian']`, `guardian.decision === 'pass'`)
+     - `'stopped_guardian_attention'` (`completedStages: ['verifier', 'strategist', 'writer', 'guardian']`, `guardian.decision` in `['revise', 'block']`)
+     - `'stopped_evidence_incomplete'` (`completedStages: ['verifier']`, `verifierDecision` not in `['verified', 'limited']` or `issueRouteOutcome` in `['block', 'verify_more']`)
+     - `'stopped_duplicate_review'` (`completedStages: ['verifier']`, `workflowState === 'duplicate_review'`)
+     - `'stopped_duplicate_suppressed'` (`completedStages: ['verifier']`, `workflowState === 'suppressed_duplicate'`)
+   - *Stale Evidence Rebuild Fix:* Add `'stale'` to `allowedStates('request_strategies')` and `allowedStates('request_drafts')` in `apps/web/manual-orchestrator.mjs` so expired/re-verified showcase cards whose `strategies`/`drafts` were invalidated can rebuild step-by-step as well as via `prepare_for_approval`.
+
+## 3. Module Classification (`CLAUDE.md` §20)
+
+| File / Module | Classification | Responsibility |
+| :--- | :--- | :--- |
+| `apps/web/manual-orchestrator.mjs` | **MODIFY** | Register `prepare_for_approval` as a supervised multi-specialist hub sequence (`['orchestrator', s1, 'orchestrator', ...]`), validate all 4 specialist contracts, and unblock `'stale'` on `request_strategies` / `request_drafts`. |
+| `apps/web/application-state.mjs`, `apps/web/candidate-dedupe-store.mjs`, `apps/web/candidate-suppression-store.mjs`, `packages/database/src/sqlite-store.mjs` | **MODIFY** | Execute `prepare_for_approval` under a single store write lock with exception-rollback atomicity on thrown errors (`draftTone` `422` or mid-pipeline `AT-48` `429 budget_exhausted`), intentional prefix commit on HTTP `200` business early stops, and pre-route `store.tryReplayOrConflict(request)` idempotency replay preserving `revision`, `pipelineStatus`, & `completedStages` (durable `command_history` rows in `sqlite`, bounded `MAX_COMMAND_HISTORY = 100` in `json`). |
+| `apps/web/card-visuals.js` | **MODIFY** | Add `SLIDE1_ALLOWED_MIME_TYPES`, `SLIDE1_MAX_FILE_BYTES`, `SLIDE1_CROP_FOCUSES`, `computeCoverCropRect`, `validateSlide1MediaEligibility`, `validateSlide1PhotoFile`, `loadLocalPhotoFileImage` (`createImageBitmap` primary + `FileReader` `data:` fallback + `URL.createObjectURL` fallback), `renderSlide1PhotoCoverCanvas`, and `downloadSlide1PhotoCoverPng`. |
+| `apps/web/{index.html,app.js,styles.css,server.mjs}` | **MODIFY** | Add Step 1 `#prepare-approval-btn` (`원클릭 검수 준비`), Step 3 `#slide1-composer-box` (local photo picker, crop focus selector, live `1080×1350` Canvas preview, media-rights guidance, and 1-click `threadscout-slide1-<slug>.png` download where `<slug>` strips `#` from `#NNN`), and `img-src 'self' https: data: blob:` in `server.mjs`. |
+| `docs/spec/CONTENT_OUTPUT_SPEC.md` & `docs/DECISION_LOG.md` | **MODIFY** | Promote v1.5 Slide-1 + Slide-2 visual export contract and record Slice M architectural decision. |
+| `tests/slide1-photo-cover-and-oneclick-prep.test.mjs` | **MISSING -> ADD** | Calibrated unit & HTTP E2E (`sqlite` + `json`) tests covering Slide-1 rights/file/dimension fail-closed blocks, 500-char `[광고]` non-overlap geometry, `BS-60` non-commercial `#NNN` omission, crop focus math, `prepare_for_approval` happy path + all 4 early-stop branches + `AT-48` budget rollback + `requestId` idempotency + `'stale'` rebuild recovery. |
+
+## 4. Success, Non-Goals & Stop Conditions
+
+- **Non-Goals:** External live APIs, cross-origin image scraping/fetching, server-side raw photo storage, and automated Threads publishing remain disabled (`externalPublishingEnabled: false`, `ready: false`).
+- **Completion Proof:** Calibrated red-to-green test proof, `npm run verify && npm run orchestra:demo` exit `0`, live `1440x900` & `360x740` browser verification (including uploading a staged test PNG in browser sandbox to render & verify Slide-1 preview/download and executing 1-click preparation end-to-end), independent `maos-critic` review (`0` blockers), and green PR + `main` GitHub Actions.

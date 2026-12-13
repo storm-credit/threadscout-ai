@@ -816,7 +816,7 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     };
   }
 
-  async execute(rawRequest) {
+  async tryReplayOrConflict(rawRequest) {
     if (this.readOnlyMode) {
       throw new ApplicationCommandError('Store is mounted in readOnlyMode for public_showcase.', {
         code: 'read_only_surface',
@@ -825,32 +825,39 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     }
     if (!this.db) await this.initialize();
     const reqId = String(rawRequest?.requestId ?? '').trim();
-    if (reqId) {
-      const prior = this.db.prepare('SELECT fingerprint, result, candidate_id, response_candidate_id, entry_json FROM command_history WHERE request_id = ?').get(reqId);
-      if (prior) {
-        const currentFp = requestFingerprint({
-          command: String(rawRequest?.command ?? '').trim(),
-          candidateId: rawRequest?.candidateId ?? null,
-          expectedRevision: rawRequest?.expectedRevision ?? null,
-          payload: rawRequest?.payload && typeof rawRequest.payload === 'object' ? rawRequest.payload : {}
-        });
-        if (prior.fingerprint !== currentFp) {
-          throw new ApplicationCommandError('requestId was already used for a different command.', {
-            code: 'idempotency_key_reused',
-            statusCode: 409
-          });
-        }
-        let parsedEntry = {};
-        try { parsedEntry = JSON.parse(prior.entry_json); } catch { parsedEntry = {}; }
-        return {
-          result: prior.result,
-          candidateId: prior.response_candidate_id ?? prior.candidate_id ?? null,
-          ...(parsedEntry.duplicateAssessment ? { duplicateAssessment: parsedEntry.duplicateAssessment } : {}),
-          idempotentReplay: true,
-          today: await this.readToday()
-        };
-      }
+    if (!reqId) return null;
+    const prior = this.db.prepare('SELECT fingerprint, result, candidate_id, response_candidate_id, entry_json FROM command_history WHERE request_id = ?').get(reqId);
+    if (!prior) return null;
+    const currentFp = requestFingerprint({
+      command: String(rawRequest?.command ?? '').trim(),
+      candidateId: rawRequest?.candidateId ?? null,
+      expectedRevision: rawRequest?.expectedRevision ?? null,
+      payload: rawRequest?.payload && typeof rawRequest.payload === 'object' ? rawRequest.payload : {}
+    });
+    if (prior.fingerprint !== currentFp) {
+      throw new ApplicationCommandError('requestId was already used for a different command.', {
+        code: 'idempotency_key_reused',
+        statusCode: 409
+      });
     }
+    let parsedEntry = {};
+    try { parsedEntry = JSON.parse(prior.entry_json); } catch { parsedEntry = {}; }
+    return {
+      result: prior.result,
+      candidateId: prior.response_candidate_id ?? prior.candidate_id ?? null,
+      ...(Number.isInteger(parsedEntry.revision) ? { revision: parsedEntry.revision } : {}),
+      ...(parsedEntry.duplicateAssessment ? { duplicateAssessment: parsedEntry.duplicateAssessment } : {}),
+      ...(parsedEntry.pipelineStatus ? { pipelineStatus: parsedEntry.pipelineStatus } : {}),
+      ...(Array.isArray(parsedEntry.completedStages) ? { completedStages: [...parsedEntry.completedStages] } : {}),
+      idempotentReplay: true,
+      today: await this.readToday()
+    };
+  }
+
+  async execute(rawRequest) {
+    const replayed = await this.tryReplayOrConflict(rawRequest);
+    if (replayed) return replayed;
+    const reqId = String(rawRequest?.requestId ?? '').trim();
 
     const response = await super.execute(rawRequest);
     if (reqId) {

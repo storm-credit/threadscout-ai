@@ -9,6 +9,15 @@ const SPECIALIST_BY_COMMAND = Object.freeze({
   run_guardian: AGENT_IDS.GUARDIAN
 });
 
+const PIPELINE_SPECIALISTS_BY_COMMAND = Object.freeze({
+  prepare_for_approval: Object.freeze([
+    AGENT_IDS.VERIFIER,
+    AGENT_IDS.STRATEGIST,
+    AGENT_IDS.WRITER,
+    AGENT_IDS.GUARDIAN
+  ])
+});
+
 // AT-14 suppression commands are owner decisions, not specialist dispatch, so they route
 // orchestrator -> human_approval -> orchestrator exactly as review and duplicate resolution do.
 // Registering them here is required: an unregistered command is rejected as
@@ -48,19 +57,29 @@ function candidateFromToday(today, candidateId) {
 function allowedStates(command) {
   return {
     request_verification: new Set(['verification_needed', 'evidence_partial', 'evidence_ready', 'strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'approved', 'stale', 'blocked']),
-    request_strategies: new Set(['evidence_ready', 'evidence_partial']),
-    request_drafts: new Set(['strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass']),
+    prepare_for_approval: new Set(['verification_needed', 'evidence_partial', 'evidence_ready', 'strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'approved', 'stale', 'blocked']),
+    request_strategies: new Set(['evidence_ready', 'evidence_partial', 'stale']),
+    request_drafts: new Set(['strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'stale']),
     run_guardian: new Set(['draft_ready', 'guardian_revise', 'stale'])
   }[command] ?? null;
 }
 
 function specialistFor(command) {
-  return SPECIALIST_BY_COMMAND[command] ?? null;
+  return SPECIALIST_BY_COMMAND[command] ?? PIPELINE_SPECIALISTS_BY_COMMAND[command]?.[0] ?? null;
 }
 
-function validateSpecialistRoute(command, today, request) {
-  const specialistId = specialistFor(command);
-  if (!specialistId) return null;
+function validateCommandAndRegistry(command) {
+  const pipelineSpecialists = PIPELINE_SPECIALISTS_BY_COMMAND[command] ?? null;
+  const specialistId = SPECIALIST_BY_COMMAND[command] ?? null;
+  if (!specialistId && !pipelineSpecialists) {
+    if (!HUMAN_COMMANDS.has(command) && !DETERMINISTIC_COMMANDS.has(command)) {
+      throw new ApplicationCommandError(`Command is not registered with Orchestrator: ${command}`, {
+        code: 'orchestrator_command_unknown',
+        statusCode: 400
+      });
+    }
+    return null;
+  }
 
   const registry = validateAgentRegistry();
   if (!registry.ok || AGENT_REGISTRY.length !== 6) {
@@ -71,14 +90,22 @@ function validateSpecialistRoute(command, today, request) {
     });
   }
 
-  const specialist = getAgentById(specialistId);
-  if (!specialist || specialist.kind !== 'specialist') {
-    throw new ApplicationCommandError(`Specialist ${specialistId} is unavailable.`, { code: 'specialist_unavailable', statusCode: 500 });
-  }
-  if (!specialist.handoffTo?.every((target) => target === AGENT_IDS.ORCHESTRATOR)) {
-    throw new ApplicationCommandError(`${specialistId} does not return control to Orchestrator.`, { code: 'route_authority_invalid', statusCode: 500 });
+  const requiredSpecialists = pipelineSpecialists ?? [specialistId];
+  for (const requiredId of requiredSpecialists) {
+    const specialist = getAgentById(requiredId);
+    if (!specialist || specialist.kind !== 'specialist') {
+      throw new ApplicationCommandError(`Specialist ${requiredId} is unavailable.`, { code: 'specialist_unavailable', statusCode: 500 });
+    }
+    if (!specialist.handoffTo?.every((target) => target === AGENT_IDS.ORCHESTRATOR)) {
+      throw new ApplicationCommandError(`${requiredId} does not return control to Orchestrator.`, { code: 'route_authority_invalid', statusCode: 500 });
+    }
   }
 
+  const primarySpecialistId = specialistId ?? requiredSpecialists[0];
+  return { specialistId: primarySpecialistId, pipelineSpecialists };
+}
+
+function validateCandidateRouteEligibility(command, today, request, primarySpecialistId) {
   const candidate = candidateFromToday(today, request.candidateId);
   if (!candidate) {
     throw new ApplicationCommandError('Candidate not found for specialist dispatch.', { code: 'not_found', statusCode: 404 });
@@ -118,10 +145,10 @@ function validateSpecialistRoute(command, today, request) {
 
   const states = allowedStates(command);
   if (states && !states.has(candidate.workflowState)) {
-    throw new ApplicationCommandError(`Orchestrator cannot dispatch ${specialistId} from ${candidate.workflowState}.`, {
+    throw new ApplicationCommandError(`Orchestrator cannot dispatch ${primarySpecialistId} from ${candidate.workflowState}.`, {
       code: 'route_not_allowed',
       statusCode: 422,
-      details: { command, specialistId, workflowState: candidate.workflowState, nextAction: candidate.nextAction }
+      details: { command, specialistId: primarySpecialistId, workflowState: candidate.workflowState, nextAction: candidate.nextAction }
     });
   }
 
@@ -139,15 +166,25 @@ function validateSpecialistRoute(command, today, request) {
     }
   }
 
-  return { specialistId, candidate };
+  return candidate;
 }
 
-function buildReceipt({ request, specialistId = null, status, beforeRevision = null, afterRevision = null, errorCode = null }) {
-  const route = specialistId
-    ? [AGENT_IDS.ORCHESTRATOR, specialistId, AGENT_IDS.ORCHESTRATOR]
-    : HUMAN_COMMANDS.has(request.command)
-      ? [AGENT_IDS.ORCHESTRATOR, 'human_approval', AGENT_IDS.ORCHESTRATOR]
-      : [AGENT_IDS.ORCHESTRATOR, 'deterministic_application_service', AGENT_IDS.ORCHESTRATOR];
+function buildReceipt({
+  request,
+  specialistId = null,
+  completedStages = null,
+  status,
+  beforeRevision = null,
+  afterRevision = null,
+  errorCode = null
+}) {
+  const route = Array.isArray(completedStages) && completedStages.length > 0
+    ? [AGENT_IDS.ORCHESTRATOR, ...completedStages.flatMap((stageId) => [stageId, AGENT_IDS.ORCHESTRATOR])]
+    : specialistId
+      ? [AGENT_IDS.ORCHESTRATOR, specialistId, AGENT_IDS.ORCHESTRATOR]
+      : HUMAN_COMMANDS.has(request.command)
+        ? [AGENT_IDS.ORCHESTRATOR, 'human_approval', AGENT_IDS.ORCHESTRATOR]
+        : [AGENT_IDS.ORCHESTRATOR, 'deterministic_application_service', AGENT_IDS.ORCHESTRATOR];
 
   return {
     receiptVersion: 1,
@@ -185,24 +222,42 @@ export class ManualProductOrchestratorService {
     let dispatch = null;
 
     try {
-      dispatch = validateSpecialistRoute(request.command, todayBefore, request);
-      if (!dispatch && !HUMAN_COMMANDS.has(request.command) && !DETERMINISTIC_COMMANDS.has(request.command)) {
-        throw new ApplicationCommandError(`Command is not registered with Orchestrator: ${request.command}`, {
-          code: 'orchestrator_command_unknown',
-          statusCode: 400
-        });
+      dispatch = validateCommandAndRegistry(request.command);
+
+      if (typeof this.store.tryReplayOrConflict === 'function') {
+        const replayed = await this.store.tryReplayOrConflict(request);
+        if (replayed) {
+          const afterCandidate = request.candidateId ? candidateFromToday(replayed.today, request.candidateId) : null;
+          return {
+            ...replayed,
+            orchestrationReceipt: buildReceipt({
+              request,
+              specialistId: dispatch?.specialistId ?? null,
+              completedStages: replayed.completedStages ?? null,
+              status: 'success',
+              beforeRevision: request.expectedRevision ?? beforeCandidate?.revision ?? null,
+              afterRevision: replayed.revision ?? afterCandidate?.revision ?? null
+            })
+          };
+        }
+      }
+
+      if (dispatch) {
+        validateCandidateRouteEligibility(request.command, todayBefore, request, dispatch.specialistId);
       }
 
       const response = await this.store.execute(request);
       const afterCandidate = request.candidateId ? candidateFromToday(response.today, request.candidateId) : null;
+      const effectiveBeforeRevision = response.idempotentReplay ? (request.expectedRevision ?? beforeCandidate?.revision ?? null) : (beforeCandidate?.revision ?? null);
       return {
         ...response,
         orchestrationReceipt: buildReceipt({
           request,
           specialistId: dispatch?.specialistId ?? null,
+          completedStages: response.completedStages ?? null,
           status: 'success',
-          beforeRevision: beforeCandidate?.revision ?? null,
-          afterRevision: afterCandidate?.revision ?? null
+          beforeRevision: effectiveBeforeRevision,
+          afterRevision: afterCandidate?.revision ?? response.revision ?? null
         })
       };
     } catch (error) {

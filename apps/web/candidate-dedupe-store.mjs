@@ -2,6 +2,7 @@ import {
   AtomicJsonApplicationStore,
   ApplicationCommandError,
   VersionConflictError,
+  applyCommandToState,
   invalidateActiveSchedulesForCandidate,
   toTodayReadModel
 } from './application-state.mjs';
@@ -60,7 +61,10 @@ function replayFromHistory(state, request, today) {
   return {
     result: prior.result,
     candidateId: prior.responseCandidateId ?? prior.candidateId ?? null,
+    ...(Number.isInteger(prior.revision) ? { revision: prior.revision } : {}),
     duplicateAssessment: prior.duplicateAssessment ?? null,
+    ...(prior.pipelineStatus ? { pipelineStatus: prior.pipelineStatus } : {}),
+    ...(Array.isArray(prior.completedStages) ? { completedStages: [...prior.completedStages] } : {}),
     idempotentReplay: true,
     today
   };
@@ -74,8 +78,11 @@ function recordExtendedCommand(state, request, response) {
     command: request.command,
     candidateId: request.candidateId ?? null,
     responseCandidateId: response.candidateId ?? null,
+    ...(Number.isInteger(response.revision) ? { revision: response.revision } : {}),
     result: response.result ?? 'ok',
     duplicateAssessment: response.duplicateAssessment ?? null,
+    ...(response.pipelineStatus ? { pipelineStatus: response.pipelineStatus } : {}),
+    ...(Array.isArray(response.completedStages) ? { completedStages: [...response.completedStages] } : {}),
     recordedAt: state.updatedAt
   };
   state.commandOrder = [...state.commandOrder.filter((id) => id !== request.requestId), request.requestId].slice(-MAX_COMMAND_HISTORY);
@@ -345,6 +352,20 @@ export class CandidateDedupeApplicationStore extends LockedAtomicJsonApplication
 
       assertDuplicateReviewDoesNotGetBypassed(state, request);
 
+      if (request.command === 'prepare_for_approval') {
+        const applied = applyCommandToState(state, request, this.clock, {
+          afterVerificationHook: (targetState, verifiedCandidate, targetClock) =>
+            applyPostVerificationDedupe(targetState, verifiedCandidate, targetClock)
+        });
+        recordExtendedCommand(applied.state, request, applied.response);
+        if (applied.changed) await this.persist(applied.state);
+        return {
+          ...applied.response,
+          idempotentReplay: false,
+          today: todayFromState(applied.state, this.clock)
+        };
+      }
+
       if (request.command !== 'add_manual_candidate') {
         const response = await AtomicJsonApplicationStore.prototype.execute.call(this, request);
         state = await this.readState();
@@ -355,7 +376,7 @@ export class CandidateDedupeApplicationStore extends LockedAtomicJsonApplication
           if (dedupeResponse) {
             state.updatedAt = nowIso(this.clock);
             state.audit = state.audit.slice(-200);
-            recordExtendedCommand(state, request, dedupeResponse);
+            recordExtendedCommand(state, request, { ...dedupeResponse, revision: candidate.revision });
             await this.persist(state);
             return { ...dedupeResponse, revision: candidate.revision, idempotentReplay: false, today: todayFromState(state, this.clock) };
           }

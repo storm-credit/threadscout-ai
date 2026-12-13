@@ -379,7 +379,7 @@ textarea { padding: 10px 12px; resize: vertical; line-height: 1.55; }
   gap: 12px;
   padding: 15px 16px;
   border-bottom: 1px solid var(--line);
-  background: rgba(255, 255, 255, .97);
+  background: #ffffff;
 }
 .dialog-header h2 { margin: 0; font-size: 20px; letter-spacing: -.03em; }
 .form-stack { display: grid; gap: 11px; padding: 16px; }
@@ -406,7 +406,7 @@ textarea { padding: 10px 12px; resize: vertical; line-height: 1.55; }
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
-  background: rgba(255, 255, 255, .97);
+  background: #ffffff;
 }
 
 /* Quick Presets & Accordion */
@@ -567,6 +567,84 @@ textarea { padding: 10px 12px; resize: vertical; line-height: 1.55; }
 
 .approval-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .approval-actions .primary-button { min-width: 124px; }
+
+.evidence-submit-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+.evidence-submit-row button {
+  min-height: 48px;
+}
+
+.slide1-composer-box {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fff;
+}
+.slide1-composer-head strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+.slide1-controls-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  align-items: end;
+}
+.file-pick-label,
+.crop-focus-label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+.file-pick-label input[type="file"] {
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.crop-focus-label select {
+  min-height: 44px;
+  font-size: 13px;
+}
+.slide1-controls-row .primary-button {
+  min-height: 46px;
+}
+.slide1-preview-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+.slide1-preview-wrap canvas {
+  width: min(240px, 100%);
+  height: auto;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(20, 24, 22, 0.08);
+}
+
+@media (min-width: 680px) {
+  .evidence-submit-row {
+    grid-template-columns: minmax(150px, 0.85fr) minmax(220px, 1.4fr);
+  }
+  .slide1-controls-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(118px, 0.7fr) auto;
+  }
+}
 
 /* Guardian named checks & AT-14 suppression helpers */
 .check-list { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }

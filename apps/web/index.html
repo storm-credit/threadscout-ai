@@ -278,7 +278,10 @@
                       </div>
                     </div>
 
-                    <button id="verify-evidence" class="primary-button" type="submit">근거 저장 및 검증 실행 →</button>
+                    <div class="evidence-submit-row">
+                      <button id="verify-evidence" class="secondary-button" type="submit">1단계 근거만 검증</button>
+                      <button id="prepare-approval-btn" class="primary-button" type="button">원클릭 검수 준비 (검증→초안→Guardian)</button>
+                    </div>
                   </form>
                 </section>
               </div>
@@ -346,6 +349,31 @@
                       <button id="copy-root-post" class="secondary-button" type="button">단일 포스트 본문 복사</button>
                       <button id="download-slide-png" class="secondary-button" type="button">2번 슬라이드 요약 이미지(PNG)</button>
                       <button id="copy-showcase-md" class="ghost-button" type="button">쇼케이스 Markdown 복사</button>
+                    </div>
+                    <div id="slide1-composer-box" class="slide1-composer-box">
+                      <div class="slide1-composer-head">
+                        <div>
+                          <strong>1번 슬라이드 실사진 훅 커버 (1080×1350 PNG)</strong>
+                          <p id="slide1-rights-hint" class="field-hint"></p>
+                        </div>
+                      </div>
+                      <div id="slide1-controls-row" class="slide1-controls-row">
+                        <label class="file-pick-label" for="slide1-photo-input">실물 사진 선택 (JPG·PNG·WebP)
+                          <input id="slide1-photo-input" type="file" accept="image/jpeg,image/png,image/webp" />
+                        </label>
+                        <label class="crop-focus-label" for="slide1-crop-focus">구도 초점
+                          <select id="slide1-crop-focus">
+                            <option value="center">중앙 맞춤</option>
+                            <option value="top">위쪽 중심</option>
+                            <option value="bottom">아래쪽 중심</option>
+                          </select>
+                        </label>
+                        <button id="download-slide1-png" class="primary-button" type="button" disabled>1번 실사진 커버 저장(PNG)</button>
+                      </div>
+                      <div id="slide1-preview-wrap" class="slide1-preview-wrap" hidden>
+                        <canvas id="slide1-preview-canvas" width="1080" height="1350" aria-label="1번 슬라이드 실사진 커버 미리보기"></canvas>
+                        <p id="slide1-preview-meta" class="field-hint"></p>
+                      </div>
                     </div>
                     <div class="schedule-inline-box">
                       <label>로컬 게시 예정 시각 (Asia/Seoul)

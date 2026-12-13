@@ -523,3 +523,22 @@ Following owner critique (`"noevelist에서 검수된거야?"` / `"novelist는 �
 ### Impact
 
 Updates `CONTENT_OUTPUT_SPEC.md` to v1.4, rewrites `packages/core/src/korean-copy-engine.mjs` around grammatically normalized standalone clauses, short (`<= 200`-char) mobile paragraphs, Downshift everyday verbs, and `CORE.md` §6.1 unverified-identity branching, and expands `detectKoreanAiSlop` in `packages/core/src/guardian-checks.mjs` from 10 to 16 calibrated checks paired with `stays-quiet` protections.
+
+---
+
+## 2026-12-13 — Add Client-Side `1080×1350` Slide-1 Real-Photo Hook Cover Composer & 1-Click Orchestrator Preparation (`Slice M`)
+
+### Context
+
+After merging Slice L (`PR #36`, `dfca21d`), two practical commercial/operational bottlenecks remained in manual Threads operation: (1) text-only Slide-2 inspection cards lacked a Slide-1 real-photo hook cover (`"텍스트만으로 사람들이 사진 않을텐데?"`), forcing external image-editor detours for `owned`/`licensed` photos, and (2) moving a candidate from Step 1 evidence entry to Step 3 approval readiness required four sequential button clicks (`Verifier -> Strategist -> Writer -> Guardian`), while expired/re-verified `'stale'` candidates could not dispatch `request_strategies` or `request_drafts`.
+
+### Four options reviewed & owner selection (`ask_question`)
+
+1. **Option 1 (SELECTED):** Zero-cost (`₩0`) client-side `1080×1350` Slide-1 Real-Photo Hook Cover PNG composer (rights-gated to `owned`/`user_owned`/`licensed`/`explicitly_licensed` local files, zero server upload/external fetch) + Orchestrator-supervised 1-click preparation command (`prepare_for_approval`) stopping strictly before `human_approval` (`interrupt_before`).
+2. **Option 2:** Optional lightweight LLM `Writer` API adapter + deterministic 16-rule `Guardian` bounded retry loop.
+3. **Option 3:** Single-modal quick-intake batch creator.
+4. **Option 4:** External static-showcase hosting deploy CLI & live Threads publish rehearsal tooling.
+
+### Impact
+
+Promotes `CONTENT_OUTPUT_SPEC.md` to v1.5, extends `apps/web/card-visuals.js` with `renderSlide1PhotoCoverCanvas` / `downloadSlide1PhotoCoverPng` (strictly bound to closed 9-key `additionalProperties: false` `PublicShowcaseCard` fields, offset-`0` `/^\[(광고|협찬|유료광고)\]/u` statutory disclosure check, and code-enforced media-rights and local raster validation), adds `prepare_for_approval` across `apps/web/manual-orchestrator.mjs`, `apps/web/application-state.mjs`, `apps/web/candidate-dedupe-store.mjs`, `apps/web/candidate-suppression-store.mjs`, and `packages/database/src/sqlite-store.mjs` (preserving hub-and-spoke `orchestrator` receipts, `AT-48` per-specialist budget accounting with mid-pipeline `429` rollback, post-verification dedupe early-stops, pre-route `requestId` idempotency across unbounded SQLite `command_history` and trailing `MAX_COMMAND_HISTORY = 100` JSON entries, and human-only `review_decision` approval), and unblocks `'stale'` rebuilds on `request_strategies` and `request_drafts`.

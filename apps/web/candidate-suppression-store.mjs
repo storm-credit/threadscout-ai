@@ -280,6 +280,12 @@ export class SuppressionApplicationStore extends CandidateDedupeApplicationStore
     return this.#decorate(await super.readToday(), state);
   }
 
+  async tryReplayOrConflict(rawRequest) {
+    const replayed = await super.tryReplayOrConflict(rawRequest);
+    if (!replayed) return null;
+    return { ...replayed, today: await this.readToday() };
+  }
+
   async execute(rawRequest) {
     const command = String(rawRequest?.command ?? '').trim();
 
