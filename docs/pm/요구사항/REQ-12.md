@@ -9,7 +9,7 @@ decided_by: "오너"
 decided_at: "2026-12-22"
 design: ["A01", "A03", "A04", "A20", "A21", "A30", "A40", "A50", "A70", "A81"]
 tests: ["TC-10", "TC-11"]
-test_commit: "미기록"
+test_commit: "6f6af1ca77347d62a325968955100d3544f87277"
 open_issue: "없음"
 changes: []
 generated_by: pm-render
@@ -58,7 +58,7 @@ generated_by: pm-render
 
 ## 6. 시험
 
-- [TC-10](../A30.md) 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 비밀값 마스킹 구조화 로그 검증 — 결과 `pass` · 시험코드 [tests/dba-sre-production-hardening.test.mjs](../../../tests/dba-sre-production-hardening.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
+- [TC-10](../A30.md) 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 비밀값 마스킹 구조화 로그 검증 — 결과 `pass` · `@6f6af1ca77347d62a325968955100d3544f87277` · 시험코드 [tests/dba-sre-production-hardening.test.mjs](../../../tests/dba-sre-production-hardening.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 - [TC-11](../A30.md) 정적 /showcase 외부 무료 호스팅 또는 컨테이너 배포 직후 60초 운영 스모크 검증 — 결과 `not_run`
 
 ## 7. 운영 전 미결

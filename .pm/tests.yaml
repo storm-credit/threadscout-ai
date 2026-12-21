@@ -119,7 +119,8 @@
   baseline_expected: 구 REAL DB 자동 백필 무손실, up→seed→down→up 왕복 후 행 수·마이크로원 합계 손실 0건, busy_timeout=5000 설정 확인
   expected: 구 REAL DB 자동 백필 무손실, up→seed→down→up 왕복 후 행 수·마이크로원 합계 손실 0건, busy_timeout=5000 설정 확인
   result: pass
-  actual: 신규 STRICT 스키마 REAL 컬럼 0개, RW/RO busy_timeout=5000, 구 REAL DB up→down→up 3행 154,353,000 마이크로원 오차 0 및 IEEE-754 무오차 검증 통과
+  actual: 신규 STRICT 스키마 REAL 컬럼 0개, RW/RO busy_timeout=5000, 구 REAL DB up→seed→down→up 4행 마이크로원 오차 0 및 IEEE-754 무오차 검증 통과
+  commit: 6f6af1ca77347d62a325968955100d3544f87277
   code_path: tests/dba-sre-production-hardening.test.mjs
   evidence_path: docs/IMPLEMENTATION_STATUS.md
 
@@ -132,7 +133,8 @@
   baseline_expected: 저장소 미초기화·손상 시에도 /healthz는 DB 호출 0건으로 200 반환, /readyz는 503 반환, 로그 내 토큰·쿠키·시크릿 노출 0건
   expected: 저장소 미초기화·손상 시에도 /healthz는 DB 호출 0건으로 200 반환, /readyz는 503 반환, 로그 내 토큰·쿠키·시크릿 노출 0건
   result: pass
-  actual: SQLite·JSON 양쪽 손상 저장소에서 /healthz 200 + /readyz 503, 교차 출처 프로브 403 차단, x-trace-id 주입 방어 및 시크릿·PII 마스킹 통과
+  actual: SQLite·JSON 양쪽 손상 저장소에서 /healthz 200 + /readyz 503 및 무재시작 복구, 교차 출처 프로브 403 차단, x-trace-id 주입 방어 및 시크릿·복합 쿼리·PII 마스킹 통과
+  commit: 6f6af1ca77347d62a325968955100d3544f87277
   code_path: tests/dba-sre-production-hardening.test.mjs
   evidence_path: docs/IMPLEMENTATION_STATUS.md
 

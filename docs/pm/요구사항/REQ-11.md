@@ -9,7 +9,7 @@ decided_by: "오너"
 decided_at: "2026-12-22"
 design: ["A01", "A03", "A04", "A20", "A21", "A30", "A40", "A50", "A70", "A81"]
 tests: ["TC-09"]
-test_commit: "미기록"
+test_commit: "6f6af1ca77347d62a325968955100d3544f87277"
 open_issue: "없음"
 changes: []
 generated_by: pm-render
@@ -64,7 +64,7 @@ generated_by: pm-render
 
 ## 6. 시험
 
-- [TC-09](../A30.md) SQLite lifecycle_budgets 화폐 INTEGER 마이크로원 무중단 마이그레이션(up→seed→down→up) 및 busy_timeout=5000 검증 — 결과 `pass` · 시험코드 [tests/dba-sre-production-hardening.test.mjs](../../../tests/dba-sre-production-hardening.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
+- [TC-09](../A30.md) SQLite lifecycle_budgets 화폐 INTEGER 마이크로원 무중단 마이그레이션(up→seed→down→up) 및 busy_timeout=5000 검증 — 결과 `pass` · `@6f6af1ca77347d62a325968955100d3544f87277` · 시험코드 [tests/dba-sre-production-hardening.test.mjs](../../../tests/dba-sre-production-hardening.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 
 ## 7. 운영 전 미결
 
