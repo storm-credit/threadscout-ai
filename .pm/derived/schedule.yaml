@@ -1,17 +1,17 @@
 # 생성됨 — 직접 수정 금지 (pm schedule). 입력은 wbs.yaml
 calendar: kr
 start: '2026-11-27'
-finish: '2027-01-08'
-progress: 54.2
-critical_path: [T06, T07, T08, T09, T10]
+finish: '2027-01-04'
+progress: 70.8
+critical_path: [T01, T06, T07, T08, T09, T10]
 tasks:
-- {id: T01, name: 마스터 스펙 v1.1·고정 6에이전트 하네스·Option B SQLite WAL 및 스튜디오 기반 구축, duration: 2, early_start: '2026-11-27', early_finish: '2026-11-27', late_start: '2026-12-01', late_finish: '2026-12-01', total_float: 2, free_float: -1, critical: false}
-- {id: T02, name: 단일 포스트 퍼블리셔·예약 큐·수익 학습 및 퍼블릭 피겨 2축·미디어 권리·Floor Guard 구축, duration: 2, early_start: '2026-11-27', early_finish: '2026-11-27', late_start: '2026-12-02', late_finish: '2026-12-02', total_float: 3, free_float: -1, critical: false}
-- {id: T03, name: '운영자 인증·표면 격리, 상업 퍼널', duration: 2, early_start: '2026-11-27', early_finish: '2026-11-30', late_start: '2026-12-03', late_finish: '2026-12-04', total_float: 4, free_float: 0, critical: false}
-- {id: T04, name: 6+ 보관함 도달성·SHA-256 상태 백업/복원 및 정적 /showcase .zip 번들 내보내기, duration: 3, early_start: '2026-12-01', early_finish: '2026-12-07', late_start: '2026-12-07', late_finish: '2026-12-11', total_float: 4, free_float: -1, critical: false}
-- {id: T05, name: 공용 novel-writing-skills 한국어 카피·16규칙 Guardian 및 Slide-1 실사진 커버·원클릭 준비 구현, duration: 3, early_start: '2026-12-07', early_finish: '2026-12-14', late_start: '2026-12-14', late_finish: '2026-12-21', total_float: 5, free_float: 5, critical: false}
-- {id: T06, name: pm-core v0.8 온보딩(.pm/·docs/pm/) 및 시니어 DBA·SRE 프로덕션 갭 감사, duration: 1, early_start: '2026-12-22', early_finish: '2026-12-22', late_start: '2026-12-22', late_finish: '2026-12-22', total_float: 0, free_float: 0, critical: true}
-- {id: T07, name: Slice N-1 — SQLite 화폐 정수 최소단위(INTEGER 밀리원) 무중단 마이그레이션·롤백 시험 및 busy_timeout=5000 적용, duration: 2, early_start: '2026-12-23', early_finish: '2026-12-24', late_start: '2026-12-23', late_finish: '2026-12-24', total_float: 0, free_float: 0, critical: true}
-- {id: T08, name: Slice N-2 — 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 마스킹 구조화 로깅 구현, duration: 2, early_start: '2026-12-28', early_finish: '2026-12-29', late_start: '2026-12-28', late_finish: '2026-12-29', total_float: 0, free_float: 0, critical: true}
-- {id: T09, name: 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설, duration: 3, early_start: '2026-12-30', early_finish: '2027-01-04', late_start: '2026-12-30', late_finish: '2027-01-04', total_float: 0, free_float: 0, critical: true}
-- {id: T10, name: 첫 정산 주기 OutcomeSnapshot 실측 기반 단위경제성(H1·H2) 판정 및 라이브 API 활성화 게이트 검토, duration: 4, early_start: '2027-01-05', early_finish: '2027-01-08', late_start: '2027-01-05', late_finish: '2027-01-08', total_float: 0, free_float: 0, critical: true}
+- {id: T01, name: 마스터 스펙 v1.1·고정 6에이전트 하네스·Option B SQLite WAL 및 스튜디오 기반 구축, duration: 2, early_start: '2026-11-27', early_finish: '2026-11-27', late_start: '2026-11-27', late_finish: '2026-11-27', total_float: 0, free_float: -1, critical: true}
+- {id: T02, name: 단일 포스트 퍼블리셔·예약 큐·수익 학습 및 퍼블릭 피겨 2축·미디어 권리·Floor Guard 구축, duration: 2, early_start: '2026-11-27', early_finish: '2026-11-27', late_start: '2026-11-30', late_finish: '2026-11-30', total_float: 1, free_float: -1, critical: false}
+- {id: T03, name: '운영자 인증·표면 격리, 상업 퍼널 #NNN 단조 예약 및 동적 OG·Slide-2 카드 내보내기', duration: 2, early_start: '2026-11-27', early_finish: '2026-11-30', late_start: '2026-12-01', late_finish: '2026-12-02', total_float: 2, free_float: 0, critical: false}
+- {id: T04, name: 6+ 보관함 도달성·SHA-256 상태 백업/복원 및 정적 /showcase .zip 번들 내보내기, duration: 3, early_start: '2026-12-01', early_finish: '2026-12-07', late_start: '2026-12-03', late_finish: '2026-12-09', total_float: 2, free_float: -1, critical: false}
+- {id: T05, name: 공용 novel-writing-skills 한국어 카피·16규칙 Guardian 및 Slide-1 실사진 커버·원클릭 준비 구현, duration: 3, early_start: '2026-12-07', early_finish: '2026-12-14', late_start: '2026-12-10', late_finish: '2026-12-17', total_float: 3, free_float: 5, critical: false}
+- {id: T06, name: pm-core v0.8 온보딩(.pm/·docs/pm/) 및 시니어 DBA·SRE 프로덕션 갭 감사, duration: 1, early_start: '2026-12-22', early_finish: '2026-12-22', late_start: '2026-12-18', late_finish: '2026-12-18', total_float: -2, free_float: -1, critical: true}
+- {id: T07, name: Slice N-1 — SQLite 화폐 정수 최소단위(INTEGER 마이크로원) 무중단 마이그레이션·롤백 시험 및 busy_timeout=5000 적용, duration: 2, early_start: '2026-12-22', early_finish: '2026-12-22', late_start: '2026-12-21', late_finish: '2026-12-21', total_float: -1, free_float: -1, critical: true}
+- {id: T08, name: Slice N-2 — 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 마스킹 구조화 로깅 구현, duration: 2, early_start: '2026-12-22', early_finish: '2026-12-22', late_start: '2026-12-22', late_finish: '2026-12-22', total_float: 0, free_float: 0, critical: true}
+- {id: T09, name: 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설, duration: 3, early_start: '2026-12-23', early_finish: '2026-12-28', late_start: '2026-12-23', late_finish: '2026-12-28', total_float: 0, free_float: 0, critical: true}
+- {id: T10, name: 첫 정산 주기 OutcomeSnapshot 실측 기반 단위경제성(H1·H2) 판정 및 라이브 API 활성화 게이트 검토, duration: 4, early_start: '2026-12-29', early_finish: '2027-01-04', late_start: '2026-12-29', late_finish: '2027-01-04', total_float: 0, free_float: 0, critical: true}

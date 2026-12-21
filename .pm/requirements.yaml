@@ -248,27 +248,30 @@
     - packages/core/src/state-backup-service.mjs
 
 - id: REQ-11
-  title: SQLite 영속 저장소와 후보 생애주기 예산을 기록할 때 시스템은 STRICT·WAL·busy_timeout=5000·BEGIN IMMEDIATE 동시성 바닥선과 정수 최소단위 화폐 컬럼(INTEGER 밀리원 + currency_code) 및 무중단 마이그레이션 롤백을 보장해야 한다.
+  title: SQLite 영속 저장소와 후보 생애주기 예산을 기록할 때 시스템은 STRICT·WAL·busy_timeout=5000·BEGIN IMMEDIATE 동시성 바닥선과 정수 최소단위 화폐 컬럼(INTEGER 마이크로원 + currency_code) 및 무중단 마이그레이션 롤백을 보장해야 한다.
   type: non_functional
   priority: must
   status: approved
   decided_by: 오너
   decided_at: '2026-12-22'
-  open_issue: GAP-01 — a212526 기준 lifecycle_budgets의 cost_krw/max_cost_krw가 REAL로 선언되어 있고 busy_timeout=5000이 누락되어 Slice N(T07)에서 즉시 전환·검증한다.
   ears_pattern: ubiquitous
-  acceptance: 모든 영속 테이블은 STRICT로 선언되고 읽기/쓰기 연결마다 WAL·synchronous=NORMAL·busy_timeout=5000·foreign_keys=ON과 쓰기 BEGIN IMMEDIATE가 적용된다. lifecycle_budgets 화폐 예산은 부동소수점(REAL/FLOAT) 0개, INTEGER 밀리원(1원=1000밀리원, 기본 상한 150,000밀리원=150원) 및 currency_code='KRW'로 저장되며 구 REAL 스키마 자동 이관과 up→seed→down→up 롤백 시험을 통과한다.
+  acceptance: '모든 영속 테이블은 STRICT로 선언되고 읽기/쓰기 연결마다 WAL·synchronous=NORMAL·busy_timeout=5000·foreign_keys=ON과 쓰기 BEGIN IMMEDIATE가 적용된다. lifecycle_budgets 화폐 예산은 부동소수점(REAL/FLOAT) 0개, INTEGER 마이크로원(1원=1,000,000마이크로원, 기본 상한 150,000,000마이크로원=150원) 및 currency_code=KRW로 저장되며 BEGIN IMMEDIATE 잠금 내부에서 행수·마이크로원 합계·PK 전수 대조를 수행하는 구 REAL 스키마 자동 이관과 up→seed→down→up 롤백 시험을 통과한다.'
   unwanted_behavior: 후보 생애주기 예산 상한을 초과하거나 음수·NaN 비용이 입력되면 트랜잭션을 롤백하고 실패 영수증과 함께 HTTP 429 또는 422로 차단하며, reset_demo나 백업 복원으로 소비된 예산이 세탁되지 않는다.
   source: PRODUCT_REQUIREMENTS.md NFR-07, NFR-13 및 pm-core dba-data-engineering
   source_loc: docs/spec/PRODUCT_REQUIREMENTS.md §4 NFR-13 L181
   source_quote: Enforce a cumulative invocation, token, and KRW/USD cost ceiling across all specialist calls and revision retries for each `(candidate_id, lifecycle_epoch)` run
-  compliance: partial
+  compliance: full
   ui_applicable: false
   code_paths:
     - packages/database/src/sqlite-store.mjs
     - packages/orchestra/src/model-runtime.mjs
+    - apps/web/application-state.mjs
+    - packages/core/src/state-backup-service.mjs
   deliverable_paths:
     - packages/database/src/sqlite-store.mjs
     - packages/orchestra/src/model-runtime.mjs
+    - apps/web/application-state.mjs
+    - packages/core/src/state-backup-service.mjs
 
 - id: REQ-12
   title: HTTP 서비스를 운영할 때 서버는 DB·외부 호출이 0건인 생존 프로브(/healthz)와 저장소·인증 준비 상태를 점검하는 준비 프로브(/readyz)를 분리하고 trace_id 기반 비밀값 마스킹 구조화 JSON 로그를 남겨야 한다.
@@ -277,16 +280,17 @@
   status: approved
   decided_by: 오너
   decided_at: '2026-12-22'
-  open_issue: GAP-02 — a212526 기준 /api/health 호출 전 ensureInitialized()가 실행되어 프로브가 분리되지 않았고 trace_id 마스킹 로거가 없어 Slice N(T08)에서 구현한다.
   ears_pattern: ubiquitous
-  acceptance: GET/HEAD /healthz는 DB 초기화나 디스크/네트워크 쿼리 0건으로 이벤트루프 생존 상태(200)를 반환하고, GET/HEAD /readyz는 표면 설정·인증 설정·SQLite/JSON 저장소 읽기 가능 여부를 점검해 정상 시 200, 미준비·오설정·저장소 손상 시 503을 반환한다(기존 /api/health 하위 호환 유지). 모든 API 요청·오류는 x-trace-id 응답 헤더와 구조화 JSON 로그를 남기며 Authorization·Cookie·토큰·세션 시크릿 노출은 0건이다.
+  acceptance: 'GET/HEAD /healthz는 DB 초기화나 디스크/네트워크 쿼리 0건으로 이벤트루프 생존 상태(200)를 반환하고, GET/HEAD /readyz는 표면 설정·인증 설정·저장소 스키마 유효성(SQLite store_meta 쿼리 가능 및 JSON version===1·candidates 배열 구조)을 점검해 정상 시 200, 미준비·오설정·저장소 손상 시 503을 반환한다(기존 /api/health 응답 필드 하위 호환 유지). 모든 API 요청·오류는 x-trace-id 응답 헤더와 구조화 JSON 로그를 남기며 Authorization(Bearer/Basic)·Cookie·복합 쿼리 토큰/시크릿 파라미터·4자 이상 설정 시크릿·고신뢰 API 키·이메일/전화번호 PII 노출은 0건이다.'
   unwanted_behavior: 저장소가 잠기거나 손상되어 /readyz가 503을 반환할 때도 /healthz는 200을 유지해 연쇄 재시작(CrashLoopBackOff)을 막고, 로그 직렬화 중 비밀키 패턴이나 런타임 시크릿 값이 감지되면 [REDACTED]로 치환한다.
   source: PRODUCT_REQUIREMENTS.md NFR-03, NFR-04, NFR-06 및 pm-core architecture-appsec-sre
   source_loc: docs/spec/PRODUCT_REQUIREMENTS.md §4 NFR-04 L145
   source_quote: Every external call and agent call must have a traceable receipt without leaking credentials.
-  compliance: partial
+  compliance: full
   ui_applicable: false
   code_paths:
     - apps/web/server.mjs
+    - packages/core/src/observability-service.mjs
   deliverable_paths:
     - apps/web/server.mjs
+    - packages/core/src/observability-service.mjs

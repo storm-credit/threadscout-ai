@@ -1,19 +1,19 @@
 - id: GAP-01
-  title: SQLite lifecycle_budgets 테이블의 화폐 컬럼(cost_krw, max_cost_krw)이 부동소수점(REAL)으로 정의되어 있고 연결 초기화에 PRAGMA busy_timeout=5000이 빠져 있음
+  title: SQLite lifecycle_budgets 테이블의 화폐 컬럼을 INTEGER 마이크로원(cost_micro_krw, max_cost_micro_krw + currency_code)으로 전환하고 PRAGMA busy_timeout=5000 및 왕복 롤백 시험 적용
   severity: medium
   strategy: build
-  status: open
+  status: closed
   reqs: [REQ-11]
-  effort: 2근무일 (T07)
+  effort: 2근무일 (T07 완료)
   cost: 0
-  risk: 부동소수점 누적 반올림 오차 및 다중 핸들 동시 접근 시 즉각 SQLITE_BUSY 반환 가능성
+  risk: 해소 완료 — TC-09(migration_rollback) 왕복 대사 및 IEEE-754 무오차 검증 통과
 
 - id: GAP-02
-  title: HTTP 서버가 단일 /api/health 처리 전 ensureInitialized()로 저장소를 열어 무-I/O 생존(/healthz)과 DB 준비(/readyz) 프로브가 분리되지 않았고 trace_id 마스킹 구조화 로그가 없음
+  title: 무-I/O 생존(/healthz) vs 저장소 점검 준비(/readyz) 프로브 분리(/api/health 하위 호환) 및 x-trace-id 비밀값 마스킹 구조화 로거 적용
   severity: medium
   strategy: build
-  status: open
+  status: closed
   reqs: [REQ-12]
-  effort: 2근무일 (T08)
+  effort: 2근무일 (T08 완료)
   cost: 0
-  risk: 컨테이너·프록시 배포 시 일시적 디스크/DB 지연이 프로세스 강제 재시작으로 번질 수 있고 요청별 장애 원인 추적이 어려움
+  risk: 해소 완료 — TC-10 손상 저장소 격리 및 토큰·쿠키·시크릿·PII 마스킹 검증 통과

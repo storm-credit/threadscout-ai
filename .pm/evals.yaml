@@ -30,8 +30,8 @@ acceptance_and_eval:
     - id: FM-BUDGET-FLOAT-DRIFT
       title: SQLite lifecycle_budgets의 부동소수점(REAL) 화폐 누적 오차로 후보당 150원 하드캡 경계가 흔들림
       severity: medium
-      status: open
-      mitigation: Slice N(T07)에서 INTEGER 밀리원(cost_milli_krw, max_cost_milli_krw) + currency_code 스키마로 무손실 이관하고 왕복 롤백 시험(TC-09)을 추가한다.
+      status: mitigated
+      mitigation: Slice N(T07)에서 INTEGER 마이크로원(cost_micro_krw, max_cost_micro_krw, 1원=1,000,000마이크로원) + currency_code 스키마로 무손실 이관하고 왕복 롤백 시험(TC-09)으로 검증 완료했다.
 
 checkpoints:
   - id: A
@@ -57,7 +57,7 @@ checkpoints:
     evidence: TC-02, TC-05, TC-06
   - id: D
     name: 시니어 DBA 화폐 정수화·동시성 바닥선 및 SRE 프로브 분리·마스킹 로깅
-    status: pending
+    status: pass
     owner: AI 코딩 에이전트
     exit_criteria: Slice N(T07·T08) 구현 후 TC-09(migration_rollback) 및 TC-10(/healthz·/readyz·마스킹 로그) 전수 pass
     stop_criteria: 기존 REAL 예산 데이터 이관 손실 또는 /healthz 내 DB I/O 호출이 1건이라도 남으면 병합 중단

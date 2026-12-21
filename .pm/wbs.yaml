@@ -4,7 +4,7 @@ appetite_days: 45
 max_batch_days: 5
 stale_backlog_days: 14
 estimate_basis: reference_class
-reference_class_note: 2026-08~12 ThreadScout AI PR #12~#37(14개 기능·보안 슬라이스, 슬라이스당 1~3근무일 실측) 준거집단 기준
+reference_class_note: '2026-08~12 ThreadScout AI PR #12~#37(14개 기능·보안 슬라이스, 슬라이스당 1~3근무일 실측) 준거집단 기준'
 tasks:
   - id: T01
     name: 마스터 스펙 v1.1·고정 6에이전트 하네스·Option B SQLite WAL 및 스튜디오 기반 구축
@@ -38,7 +38,7 @@ tasks:
       progress: 100
 
   - id: T03
-    name: 운영자 인증·표면 격리, 상업 퍼널 #NNN 단조 예약 및 동적 OG·Slide-2 카드 내보내기
+    name: '운영자 인증·표면 격리, 상업 퍼널 #NNN 단조 예약 및 동적 OG·Slide-2 카드 내보내기'
     duration: 2
     depends_on: [T02]
     owner: AI 코딩 에이전트
@@ -102,7 +102,7 @@ tasks:
       progress: 100
 
   - id: T07
-    name: Slice N-1 — SQLite 화폐 정수 최소단위(INTEGER 밀리원) 무중단 마이그레이션·롤백 시험 및 busy_timeout=5000 적용
+    name: Slice N-1 — SQLite 화폐 정수 최소단위(INTEGER 마이크로원) 무중단 마이그레이션·롤백 시험 및 busy_timeout=5000 적용
     duration: 2
     depends_on: [T06]
     owner: AI 코딩 에이전트
@@ -112,6 +112,10 @@ tasks:
     reqs: [REQ-11]
     artifact: K03
     cost: 0
+    actual:
+      start: '2026-12-22'
+      finish: '2026-12-22'
+      progress: 100
 
   - id: T08
     name: Slice N-2 — 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 마스킹 구조화 로깅 구현
@@ -124,6 +128,10 @@ tasks:
     reqs: [REQ-12]
     artifact: K07
     cost: 0
+    actual:
+      start: '2026-12-22'
+      finish: '2026-12-22'
+      progress: 100
 
   - id: T09
     name: 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설

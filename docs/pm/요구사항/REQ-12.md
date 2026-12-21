@@ -10,7 +10,7 @@ decided_at: "2026-12-22"
 design: ["A01", "A03", "A04", "A20", "A21", "A30", "A40", "A50", "A70", "A81"]
 tests: ["TC-10", "TC-11"]
 test_commit: "미기록"
-open_issue: "GAP-02 — a212526 기준 /api/health 호출 전 ensureInitialized()가 실행되어 프로브가 분리되지 않았고 trace_id 마스킹 로거가 없어 Slice N(T08)에서 구현한다.; GAP-02(open)"
+open_issue: "없음"
 changes: []
 generated_by: pm-render
 ---
@@ -22,7 +22,7 @@ generated_by: pm-render
 
 ## 1. 원문
 
-- 위치: `docs/spec/PRODUCT_REQUIREMENTS.md §4 NFR-04 L145` · 충족 `partial` — [원문대조표 열기](../원문대조표.md)
+- 위치: `docs/spec/PRODUCT_REQUIREMENTS.md §4 NFR-04 L145` · 충족 `full` — [원문대조표 열기](../원문대조표.md)
 
 ## 2. 질의
 
@@ -51,18 +51,19 @@ generated_by: pm-render
 ## 5. 구현 · 납품
 
 - 구현 코드: [apps/web/server.mjs](../../../apps/web/server.mjs)
+- 구현 코드: [packages/core/src/observability-service.mjs](../../../packages/core/src/observability-service.mjs)
 - 운영 납품 대상: [apps/web/server.mjs](../../../apps/web/server.mjs)
-- 작업: [WBS T08](../A12.md) Slice N-2 — 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 마스킹 구조화 로깅 구현 (`진행/대기`)
+- 운영 납품 대상: [packages/core/src/observability-service.mjs](../../../packages/core/src/observability-service.mjs)
+- 작업: [WBS T08](../A12.md) Slice N-2 — 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 마스킹 구조화 로깅 구현 (`완료`)
 
 ## 6. 시험
 
-- [TC-10](../A30.md) 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 비밀값 마스킹 구조화 로그 검증 — 결과 `not_run`
+- [TC-10](../A30.md) 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 비밀값 마스킹 구조화 로그 검증 — 결과 `pass` · 시험코드 [tests/dba-sre-production-hardening.test.mjs](../../../tests/dba-sre-production-hardening.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 - [TC-11](../A30.md) 정적 /showcase 외부 무료 호스팅 또는 컨테이너 배포 직후 60초 운영 스모크 검증 — 결과 `not_run`
 
 ## 7. 운영 전 미결
 
-- GAP-02 — a212526 기준 /api/health 호출 전 ensureInitialized()가 실행되어 프로브가 분리되지 않았고 trace_id 마스킹 로거가 없어 Slice N(T08)에서 구현한다.
-- [GAP-02](../갭분석.md) HTTP 서버가 단일 /api/health 처리 전 ensureInitialized()로 저장소를 열어 무-I/O 생존(/healthz)과 DB 준비(/readyz) 프로브가 분리되지 않았고 trace_id 마스킹 구조화 로그가 없음 (`open`)
+- 없음
 
 ## 8. 변경 이력
 

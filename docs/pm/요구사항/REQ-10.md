@@ -56,7 +56,7 @@ generated_by: pm-render
 - 운영 납품 대상: [packages/orchestra/src/passive-data-fencer.mjs](../../../packages/orchestra/src/passive-data-fencer.mjs)
 - 운영 납품 대상: [packages/orchestra/src/scrub-env.mjs](../../../packages/orchestra/src/scrub-env.mjs)
 - 운영 납품 대상: [packages/core/src/state-backup-service.mjs](../../../packages/core/src/state-backup-service.mjs)
-- 작업: [WBS T03](../A12.md) 운영자 인증·표면 격리, 상업 퍼널 (`완료`)
+- 작업: [WBS T03](../A12.md) 운영자 인증·표면 격리, 상업 퍼널 #NNN 단조 예약 및 동적 OG·Slide-2 카드 내보내기 (`완료`)
 - 작업: [WBS T04](../A12.md) 6+ 보관함 도달성·SHA-256 상태 백업/복원 및 정적 /showcase .zip 번들 내보내기 (`완료`)
 
 ## 6. 시험

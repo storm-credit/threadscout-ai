@@ -54,7 +54,7 @@ generated_by: pm-render
 - 운영 납품 대상: [packages/core/src/affiliate-yield-service.mjs](../../../packages/core/src/affiliate-yield-service.mjs)
 - 운영 납품 대상: [packages/core/src/guardian-checks.mjs](../../../packages/core/src/guardian-checks.mjs)
 - 운영 납품 대상: [packages/database/src/sqlite-store.mjs](../../../packages/database/src/sqlite-store.mjs)
-- 작업: [WBS T03](../A12.md) 운영자 인증·표면 격리, 상업 퍼널 (`완료`)
+- 작업: [WBS T03](../A12.md) 운영자 인증·표면 격리, 상업 퍼널 #NNN 단조 예약 및 동적 OG·Slide-2 카드 내보내기 (`완료`)
 - 작업: [WBS T09](../A12.md) 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설 (`진행/대기`)
 
 ## 6. 시험

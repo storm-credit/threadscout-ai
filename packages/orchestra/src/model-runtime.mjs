@@ -9,10 +9,25 @@ function charLength(value) {
   return JSON.stringify(value ?? null).length;
 }
 
+export const MICRO_KRW_PER_KRW = 1_000_000;
+
+export function krwToMicroKrw(krw) {
+  const num = Number(krw ?? 0);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.round(num * MICRO_KRW_PER_KRW);
+}
+
+export function microKrwToKrw(microKrw) {
+  const num = Number(microKrw ?? 0);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.round(num) / MICRO_KRW_PER_KRW;
+}
+
 /**
  * Cumulative `(candidateId, lifecycleEpoch)` token/KRW ceiling tracker across Guardian `revise` loops
- * and retries (RUN_BUDGETS.md, AT-48, F28). Only an explicit `reopen_rejected_candidate` owner command
- * may advance `lifecycleEpoch` from `'rejected'`.
+ * and retries (RUN_BUDGETS.md, AT-48, F28, REQ-11). Accumulates monetary spend in exact integer
+ * `micro-KRW` (`1 KRW = 1,000,000 micro-KRW`, `currencyCode: 'KRW'`) to prevent IEEE-754 drift.
+ * Only an explicit `reopen_rejected_candidate` owner command may advance `lifecycleEpoch` from `'rejected'`.
  */
 export function createLifecycleBudgetTracker({
   maxCostKrw = 150,
@@ -21,6 +36,8 @@ export function createLifecycleBudgetTracker({
   krwPerThousandChars = 1.2
 } = {}) {
   const buckets = new Map();
+  const maxCostMicroKrw = Math.max(1, krwToMicroKrw(maxCostKrw));
+  const microKrwPerThousandChars = Math.max(0, krwToMicroKrw(krwPerThousandChars));
 
   function keyOf(candidateId, lifecycleEpoch = 1) {
     if (!candidateId) throw new Error('candidateId is required for lifecycle budget tracking.');
@@ -36,10 +53,13 @@ export function createLifecycleBudgetTracker({
       buckets.set(key, {
         candidateId,
         lifecycleEpoch,
+        currencyCode: 'KRW',
         invocations: 0,
         totalChars: 0,
+        costMicroKrw: 0,
+        maxCostMicroKrw,
         costKrw: 0,
-        maxCostKrw,
+        maxCostKrw: microKrwToKrw(maxCostMicroKrw),
         maxTotalChars,
         maxInvocations,
         exhausted: false
@@ -50,13 +70,13 @@ export function createLifecycleBudgetTracker({
 
   function checkCanStart(candidateId, lifecycleEpoch = 1, incomingChars = 0) {
     const bucket = getBucket(candidateId, lifecycleEpoch);
-    const projectedChars = bucket.totalChars + Math.max(0, incomingChars);
-    const projectedCost = Number(((projectedChars / 1000) * krwPerThousandChars).toFixed(4));
+    const projectedChars = bucket.totalChars + Math.max(0, Math.round(Number(incomingChars) || 0));
+    const projectedCostMicroKrw = Math.round((projectedChars * microKrwPerThousandChars) / 1000);
     if (
       bucket.exhausted
       || bucket.invocations + 1 > bucket.maxInvocations
       || projectedChars > bucket.maxTotalChars
-      || projectedCost > bucket.maxCostKrw
+      || projectedCostMicroKrw > bucket.maxCostMicroKrw
     ) {
       bucket.exhausted = true;
       return {
@@ -71,12 +91,13 @@ export function createLifecycleBudgetTracker({
   function recordSpend(candidateId, lifecycleEpoch = 1, { inputChars = 0, outputChars = 0 } = {}) {
     const bucket = getBucket(candidateId, lifecycleEpoch);
     bucket.invocations += 1;
-    bucket.totalChars += Math.max(0, inputChars) + Math.max(0, outputChars);
-    bucket.costKrw = Number(((bucket.totalChars / 1000) * krwPerThousandChars).toFixed(4));
+    bucket.totalChars += Math.max(0, Math.round(Number(inputChars) || 0)) + Math.max(0, Math.round(Number(outputChars) || 0));
+    bucket.costMicroKrw = Math.round((bucket.totalChars * microKrwPerThousandChars) / 1000);
+    bucket.costKrw = microKrwToKrw(bucket.costMicroKrw);
     if (
       bucket.invocations > bucket.maxInvocations
       || bucket.totalChars > bucket.maxTotalChars
-      || bucket.costKrw > bucket.maxCostKrw
+      || bucket.costMicroKrw > bucket.maxCostMicroKrw
     ) {
       bucket.exhausted = true;
       return {

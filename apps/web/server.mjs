@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ApplicationCommandError, assertPublicReadModelSafe } from './application-state.mjs';
+import { APPLICATION_STATE_VERSION, ApplicationCommandError, assertPublicReadModelSafe } from './application-state.mjs';
 import { applySuppressionToState, SuppressionApplicationStore } from './candidate-suppression-store.mjs';
 import { ManualProductOrchestratorService } from './manual-orchestrator.mjs';
 import { SURFACE_MODES, createOperatorAuthController, normalizeHostname } from './operator-auth.mjs';
@@ -26,6 +26,10 @@ import {
   buildStaticShowcaseFiles,
   encodeDeterministicZipArchive
 } from '../../packages/core/src/static-showcase-exporter.mjs';
+import {
+  createStructuredLogger,
+  resolveTraceId
+} from '../../packages/core/src/observability-service.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(currentDir, '../..');
@@ -79,7 +83,9 @@ function securityHeaders(extra = {}) {
 
 function json(res, statusCode, value, extraHeaders = {}, method = 'GET') {
   const body = `${JSON.stringify(value)}\n`;
+  const traceHeader = res._threadscoutTraceId ? { 'x-trace-id': res._threadscoutTraceId } : {};
   res.writeHead(statusCode, securityHeaders({
+    ...traceHeader,
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(body),
     ...extraHeaders
@@ -134,7 +140,9 @@ async function serveStatic(repoRoot, requestUrl, res, surfaceMode, method = 'GET
   const fileStat = await stat(filePath);
   if (fileStat.isDirectory()) filePath = path.join(filePath, 'index.html');
   const body = await readFile(filePath);
+  const traceHeader = res._threadscoutTraceId ? { 'x-trace-id': res._threadscoutTraceId } : {};
   res.writeHead(200, securityHeaders({
+    ...traceHeader,
     'content-type': contentTypes[path.extname(filePath)] ?? 'application/octet-stream',
     'content-length': body.length
   }));
@@ -180,7 +188,16 @@ async function readCandidatesReadOnlyJson(jsonPath) {
   try {
     const raw = await readFile(jsonPath, 'utf8');
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.candidates) ? parsed.candidates : [];
+    if (
+      !parsed
+      || typeof parsed !== 'object'
+      || Array.isArray(parsed)
+      || parsed.version !== APPLICATION_STATE_VERSION
+      || !Array.isArray(parsed.candidates)
+    ) {
+      throw new Error('Invalid read-only JSON application state structure.');
+    }
+    return parsed.candidates;
   } catch (error) {
     if (error?.code === 'ENOENT') return [];
     throw error;
@@ -270,11 +287,17 @@ export function createThreadScoutServer({
   trustProxy = parseBoolEnv(process.env.THREADSCOUT_TRUST_PROXY),
   nodeEnv = process.env.NODE_ENV || 'development',
   clock,
-  storeOptions = {}
+  storeOptions = {},
+  logger = null
 } = {}) {
+  const serverStartedAtMs = Date.now();
   const configuredRuntimeSecretValues = [operatorToken, sessionSecret]
     .map((v) => String(v ?? '').trim())
-    .filter((v) => [...v].length >= 8);
+    .filter((v) => [...v].length >= 4);
+  const telemetry = logger ?? createStructuredLogger({
+    secretValues: configuredRuntimeSecretValues,
+    clock
+  });
   const checkSafePayload = (payload) => assertPublicReadModelSafe(payload, {
     extraSecretValues: configuredRuntimeSecretValues,
     env: process.env
@@ -322,8 +345,29 @@ export function createThreadScoutServer({
   let initialized = null;
   const ensureInitialized = () => {
     if (!store) return Promise.resolve();
-    initialized ??= store.initialize();
+    if (!initialized) {
+      initialized = store.initialize().catch((error) => {
+        initialized = null;
+        throw error;
+      });
+    }
     return initialized;
+  };
+
+  const checkStoreReadiness = async () => {
+    if (!isStoreReadOnlyOrDisabled && store) {
+      await ensureInitialized();
+    }
+    if (typeof store?.checkReadiness === 'function') {
+      return store.checkReadiness();
+    }
+    if (store) {
+      await store.readState();
+      return { ok: true, detail: 'json_store_ready' };
+    }
+    // Read-only JSON fallback (`public_showcase` on JSON mode): zero disk writes; validates file schema if present
+    await readCandidatesReadOnlyJson(legacyJsonPath);
+    return { ok: true, detail: 'readonly_json_ready' };
   };
 
   const lookupShowcaseCard = async (rawCardNumber) => {
@@ -346,23 +390,77 @@ export function createThreadScoutServer({
   };
 
   const server = http.createServer(async (req, res) => {
+    const reqStartMs = Date.now();
     const method = req.method ?? 'GET';
     const isRead = method === 'GET' || method === 'HEAD';
+    const traceId = resolveTraceId(req.headers);
+    res._threadscoutTraceId = traceId;
+    res.setHeader('x-trace-id', traceId);
+    let loggedErrorCode = null;
+    res.on('finish', () => {
+      const statusCode = res.statusCode || 200;
+      telemetry.log({
+        level: statusCode >= 500 ? 'error' : statusCode >= 400 ? 'warn' : 'info',
+        event: 'http_request',
+        trace_id: traceId,
+        method,
+        path: String(req.url ?? '/'),
+        statusCode,
+        durationMs: Math.max(0, Date.now() - reqStartMs),
+        surfaceMode: auth.config.surfaceMode,
+        ...(loggedErrorCode ? { errorCode: loggedErrorCode } : {})
+      });
+    });
+
     try {
       const rawUrl = req.url ?? '/';
       if (!rawUrl.startsWith('/')) {
+        loggedErrorCode = 'bad_request';
         return json(res, 400, { error: 'bad_request', message: 'Origin-form request path required.' }, {}, method);
       }
       let requestUrl;
       try {
         requestUrl = new URL(rawUrl, 'http://localhost');
       } catch {
+        loggedErrorCode = 'bad_request';
         return json(res, 400, { error: 'bad_request', message: 'Invalid request URL.' }, {}, method);
       }
 
+      // Liveness probe (`/healthz`): event-loop responsiveness ONLY — zero DB, zero disk, zero external I/O (`REQ-12`),
+      // while blocking cross-site browser XHR/DNS-rebinding port-probing against `local_dev`.
+      if (requestUrl.pathname === '/healthz') {
+        if (auth.config.validSurfaceMode) {
+          const probeGuard = auth.validateOriginAndRebinding(req, { pathname: '/healthz', method });
+          if (!probeGuard.ok) {
+            loggedErrorCode = probeGuard.code;
+            return json(res, probeGuard.statusCode, { error: probeGuard.code, message: probeGuard.message }, {}, method);
+          }
+        } else if (String(req.headers?.['sec-fetch-site'] ?? '').trim().toLowerCase() === 'cross-site') {
+          loggedErrorCode = 'csrf_cross_site_blocked';
+          return json(res, 403, { error: 'csrf_cross_site_blocked', message: 'Cross-site browser request blocked.' }, {}, method);
+        }
+        if (!isRead) {
+          loggedErrorCode = 'method_not_allowed';
+          return json(res, 405, {
+            ok: false,
+            probe: 'liveness',
+            error: 'method_not_allowed',
+            message: '/healthz accepts GET and HEAD only.'
+          }, { allow: 'GET, HEAD' }, method);
+        }
+        return json(res, 200, {
+          ok: true,
+          probe: 'liveness',
+          status: 'alive',
+          uptimeMs: Math.max(0, Date.now() - serverStartedAtMs)
+        }, {}, method);
+      }
+
       if (!auth.config.validSurfaceMode) {
+        loggedErrorCode = 'invalid_surface_mode';
         return json(res, 503, {
           ok: false,
+          ...(requestUrl.pathname === '/readyz' ? { probe: 'readiness' } : {}),
           error: 'invalid_surface_mode',
           message: auth.config.misconfiguredReason
         }, {}, method);
@@ -370,27 +468,57 @@ export function createThreadScoutServer({
 
       const originGuard = auth.validateOriginAndRebinding(req, { pathname: requestUrl.pathname, method });
       if (!originGuard.ok) {
-        if (requestUrl.pathname.startsWith('/api/')) {
+        loggedErrorCode = originGuard.code;
+        if (requestUrl.pathname.startsWith('/api/') || requestUrl.pathname === '/readyz') {
           return json(res, originGuard.statusCode, { error: originGuard.code, message: originGuard.message }, {}, method);
         }
-        res.writeHead(originGuard.statusCode, securityHeaders({ 'content-type': 'text/plain; charset=utf-8' }));
+        res.writeHead(originGuard.statusCode, securityHeaders({ 'x-trace-id': traceId, 'content-type': 'text/plain; charset=utf-8' }));
         return res.end(method === 'HEAD' ? undefined : 'Forbidden');
       }
 
-      await ensureInitialized();
-
-      if (isRead && requestUrl.pathname === '/api/health') {
+      // Readiness probe (`/readyz`) & backward-compatible `/api/health`: checks config + store queryability (`REQ-12`).
+      if (requestUrl.pathname === '/readyz' || (isRead && requestUrl.pathname === '/api/health')) {
+        if (!isRead) {
+          loggedErrorCode = 'method_not_allowed';
+          return json(res, 405, {
+            ok: false,
+            probe: 'readiness',
+            error: 'method_not_allowed',
+            message: '/readyz accepts GET and HEAD only.'
+          }, { allow: 'GET, HEAD' }, method);
+        }
+        const isReadyzRoute = requestUrl.pathname === '/readyz';
         if (auth.config.authPosture === 'misconfigured_fail_closed') {
+          loggedErrorCode = 'operator_auth_not_configured';
           return json(res, 503, {
             ok: false,
+            ...(isReadyzRoute ? { probe: 'readiness' } : {}),
             error: 'operator_auth_not_configured',
             surfaceMode: auth.config.surfaceMode,
             authPosture: auth.config.authPosture
           }, {}, method);
         }
+        try {
+          await checkStoreReadiness();
+        } catch (readinessError) {
+          loggedErrorCode = 'store_not_ready';
+          telemetry.error({
+            event: 'readiness_check_failed',
+            trace_id: traceId,
+            errorCode: 'store_not_ready',
+            error: readinessError
+          });
+          return json(res, 503, {
+            ok: false,
+            ...(isReadyzRoute ? { probe: 'readiness' } : {}),
+            error: 'store_not_ready',
+            surfaceMode: auth.config.surfaceMode
+          }, {}, method);
+        }
         if (isPublicShowcaseOnly) {
           return json(res, 200, {
             ok: true,
+            ...(isReadyzRoute ? { probe: 'readiness' } : {}),
             surfaceMode: SURFACE_MODES.PUBLIC_SHOWCASE,
             operatorStudioAvailable: false,
             publicShowcase: 'closed_9_field_default_deny_projection',
@@ -401,6 +529,7 @@ export function createThreadScoutServer({
         }
         return json(res, 200, {
           ok: true,
+          ...(isReadyzRoute ? { probe: 'readiness' } : {}),
           surfaceMode: auth.config.surfaceMode,
           authPosture: auth.config.authPosture,
           authRequired: auth.config.authRequired,
@@ -416,6 +545,8 @@ export function createThreadScoutServer({
           externalPublishingEnabled: false
         }, {}, method);
       }
+
+      await ensureInitialized();
 
       if (isPublicShowcaseOnly && !isRead) {
         return json(res, 405, {
@@ -743,6 +874,7 @@ export function createThreadScoutServer({
       return await serveStatic(repoRoot, requestUrl, res, auth.config.surfaceMode, method);
     } catch (error) {
       if (error instanceof ApplicationCommandError) {
+        loggedErrorCode = error.code;
         const today = (error.code === 'version_conflict' && store && !isStoreReadOnlyOrDisabled)
           ? await store.readToday()
           : undefined;
@@ -755,14 +887,26 @@ export function createThreadScoutServer({
         }, {}, method);
       }
       const statusCode = error.statusCode ?? (error.code === 'ENOENT' ? 404 : 500);
+      loggedErrorCode = statusCode === 404 ? 'not_found' : statusCode === 403 ? 'forbidden' : 'server_error';
+      if (statusCode >= 500) {
+        telemetry.error({
+          event: 'unhandled_request_error',
+          trace_id: traceId,
+          method,
+          path: String(req.url ?? '/'),
+          statusCode,
+          error
+        });
+      }
       if (req.url?.startsWith('/api/')) {
         return json(res, statusCode, { error: statusCode === 404 ? 'not_found' : 'server_error', message: statusCode === 404 ? 'Not found' : 'Server error' }, {}, method);
       }
-      res.writeHead(statusCode, securityHeaders({ 'content-type': 'text/plain; charset=utf-8' }));
+      res.writeHead(statusCode, securityHeaders({ 'x-trace-id': traceId, 'content-type': 'text/plain; charset=utf-8' }));
       res.end(method === 'HEAD' ? undefined : (statusCode === 404 ? 'Not found' : statusCode === 403 ? 'Forbidden' : 'Server error'));
     }
   });
 
+  server.getRecentStructuredLogs = () => telemetry.getRecentLogs();
   server.on('close', () => {
     store?.close?.();
   });

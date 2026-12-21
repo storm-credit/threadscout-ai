@@ -491,8 +491,8 @@ test('SQLite WAL end-to-end: retains >55 candidates without #001 loss, serves 2-
       try {
         const auditCount = Number(auditCheckDb.prepare('SELECT COUNT(*) AS cnt FROM audit_events').get().cnt);
         assert.ok(auditCount > 205, `expected > 205 audit_events rows, got ${auditCount}`);
-        const budgetRow = auditCheckDb.prepare('SELECT invocations, cost_krw FROM lifecycle_budgets WHERE candidate_id = ? AND lifecycle_epoch = 1').get(firstId);
-        assert.ok(budgetRow && budgetRow.invocations >= 4 && budgetRow.cost_krw > 0, 'lifecycle_budgets must be persisted in SQLite');
+        const budgetRow = auditCheckDb.prepare('SELECT currency_code, invocations, cost_micro_krw FROM lifecycle_budgets WHERE candidate_id = ? AND lifecycle_epoch = 1').get(firstId);
+        assert.ok(budgetRow && budgetRow.currency_code === 'KRW' && budgetRow.invocations >= 4 && budgetRow.cost_micro_krw > 0, 'lifecycle_budgets must be persisted in SQLite as exact integer micro-KRW');
       } finally {
         auditCheckDb.close();
       }

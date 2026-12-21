@@ -542,3 +542,31 @@ After merging Slice L (`PR #36`, `dfca21d`), two practical commercial/operationa
 ### Impact
 
 Promotes `CONTENT_OUTPUT_SPEC.md` to v1.5, extends `apps/web/card-visuals.js` with `renderSlide1PhotoCoverCanvas` / `downloadSlide1PhotoCoverPng` (strictly bound to closed 9-key `additionalProperties: false` `PublicShowcaseCard` fields, offset-`0` `/^\[(광고|협찬|유료광고)\]/u` statutory disclosure check, and code-enforced media-rights and local raster validation), adds `prepare_for_approval` across `apps/web/manual-orchestrator.mjs`, `apps/web/application-state.mjs`, `apps/web/candidate-dedupe-store.mjs`, `apps/web/candidate-suppression-store.mjs`, and `packages/database/src/sqlite-store.mjs` (preserving hub-and-spoke `orchestrator` receipts, `AT-48` per-specialist budget accounting with mid-pipeline `429` rollback, post-verification dedupe early-stops, pre-route `requestId` idempotency across unbounded SQLite `command_history` and trailing `MAX_COMMAND_HISTORY = 100` JSON entries, and human-only `review_decision` approval), and unblocks `'stale'` rebuilds on `request_strategies` and `request_drafts`.
+
+---
+
+## 2026-12-22 — Onboard `pm-core v0.8` Workspace & Execute `Slice N` DBA Exact-Integer Micro-KRW + SRE Probe/Telemetry Hardening
+
+### Context
+
+Following portfolio rollout of `pm-core v0.8` (`pm` deterministic CLI + `dba-sql-webhook-sre-guardrails`), the owner requested applying the PM module to `threadscout-ai` and proceeding with the next slice (`"pm모듈적용후진행"`). Initial `pm validate` static and readiness audits against `main` (`a212526`) surfaced two concrete production gaps: (1) SQLite `lifecycle_budgets` stored `cost_krw` and `max_cost_krw` as `REAL` floating-point columns (`W-DBA-FLOAT-MONEY`) and omitted `PRAGMA busy_timeout = 5000;` (`GAP-01`), and (2) `apps/web/server.mjs` coupled `/api/health` to `ensureInitialized()` without separating zero-I/O process liveness (`/healthz`) from store-verifying readiness (`/readyz`), and lacked `trace_id`-correlated secret-redacted structured logging (`GAP-02`).
+
+### Four options reviewed & owner selections (`ask_question`)
+
+1. **Option 1 (SELECTED):** Separate 0-byte-runtime-diff `pm-core v0.8` onboarding commit (`0668c2e`) followed immediately by `Slice N` (`REQ-11` DBA exact-integer monetary migration + `busy_timeout = 5000` + `up -> seed -> down -> up` rollback test; `REQ-12` `/healthz` vs `/readyz` separation + `x-trace-id` redacted structured JSON logging) on dedicated branch `feat/pm-onboarding-and-next`.
+2. **Option 2:** PM onboarding + `Slice N-Ops` (manual batch intake & static `/showcase` external hosting rehearsal tooling, deferring DB/SRE fixes).
+3. **Option 3:** PM onboarding + `Slice N-LLM` (opt-in live LLM specialist adapter behind `AT-48` ceiling).
+4. **Option 4:** PM onboarding only (`0`-byte runtime freeze) and pause.
+
+### Owner answers on preflight questions (`RQ-01..04`)
+
+- **Next Slice (`A1`):** Option 1 (`Slice N` DBA + SRE hardening immediately after PM onboarding).
+- **PM Profile (`A2`, `A3`):** `methodology: hybrid`, `governance: internal`, `team_size: 1`, `duration_months: 4`, `data_tier: internal` (`personal_data: false`), `value_mode: commercial`, `obsidian_hubs: true`.
+- **Git Discipline (`A4`):** Dedicated branch `feat/pm-onboarding-and-next` with isolated PM onboarding commit (`0668c2e`) and separate `Slice N` commit, confirming with the owner before remote `git push` / PR creation.
+
+### Plan-drift / precision refinement record (`CLAUDE.md` §14)
+
+- **Original plan (`0668c2e` `K03.md` draft):** Represent integer KRW budget columns in `milli-KRW` (`10^-3` KRW, `cost_milli_krw`).
+- **Mismatch point:** Existing `chargeEpochBudget` (`1.5 KRW / 1,000 chars = 0.0015 KRW/char`) and `createLifecycleBudgetTracker` (`1.2 KRW / 1,000 chars = 0.0012 KRW/char`) compute 4-decimal-place KRW charges (`0.0001` KRW precision), so `10^-3` integer rounding would lose `0.0005` / `0.0002` KRW per odd character.
+- **Exact change & impact:** Selected **`micro-KRW` (`1 KRW = 1,000,000 micro-KRW`, `cost_micro_krw INTEGER`, `max_cost_micro_krw INTEGER`, `currency_code TEXT = 'KRW'`)**, representing every 4-decimal KRW amount (`0.0001 KRW = 100 micro-KRW`, `150 KRW = 150,000,000 micro-KRW`) as an exact SQLite `STRICT` `INTEGER` with `0` rounding loss across `up -> seed -> down -> up` migrations (`TC-09`) while keeping `costKrw` / `maxCostKrw` backward-compatible across read models and `threadscout-state-backup-v1` envelopes.
+- **Residual risk:** Single-host SQLite WAL scope remains unchanged; external post-deploy live smoke (`TC-11`, `env: live`) remains `not_run` until external static hosting or container deployment is cut over (`T09`).

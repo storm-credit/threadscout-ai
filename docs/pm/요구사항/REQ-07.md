@@ -58,7 +58,7 @@ generated_by: pm-render
 - 운영 납품 대상: [apps/web/showcase.html](../../../apps/web/showcase.html)
 - 운영 납품 대상: [apps/web/showcase.js](../../../apps/web/showcase.js)
 - 작업: [WBS T01](../A12.md) 마스터 스펙 v1.1·고정 6에이전트 하네스·Option B SQLite WAL 및 스튜디오 기반 구축 (`완료`)
-- 작업: [WBS T03](../A12.md) 운영자 인증·표면 격리, 상업 퍼널 (`완료`)
+- 작업: [WBS T03](../A12.md) 운영자 인증·표면 격리, 상업 퍼널 #NNN 단조 예약 및 동적 OG·Slide-2 카드 내보내기 (`완료`)
 - 작업: [WBS T04](../A12.md) 6+ 보관함 도달성·SHA-256 상태 백업/복원 및 정적 /showcase .zip 번들 내보내기 (`완료`)
 - 작업: [WBS T09](../A12.md) 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설 (`진행/대기`)
 

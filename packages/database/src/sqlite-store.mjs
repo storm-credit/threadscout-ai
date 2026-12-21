@@ -43,9 +43,14 @@ export function toSearchableNfdTrigramText(text = '') {
   return ` ${String(text ?? '').toLowerCase().normalize('NFD').replace(/\s+/g, ' ').trim()} `;
 }
 
+export const MICRO_KRW_PER_KRW = 1_000_000;
+export const DEFAULT_MAX_COST_MICRO_KRW = 150 * MICRO_KRW_PER_KRW;
+export const SQLITE_BUSY_TIMEOUT_MS = 5000;
+
 const SCHEMA_SQL = `
   PRAGMA journal_mode = WAL;
   PRAGMA synchronous = NORMAL;
+  PRAGMA busy_timeout = 5000;
   PRAGMA foreign_keys = ON;
 
   CREATE TABLE IF NOT EXISTS store_meta (
@@ -104,11 +109,12 @@ const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS lifecycle_budgets (
     candidate_id TEXT NOT NULL,
     lifecycle_epoch INTEGER NOT NULL CHECK (lifecycle_epoch >= 1),
+    currency_code TEXT NOT NULL DEFAULT 'KRW' CHECK (length(currency_code) = 3),
     invocations INTEGER NOT NULL DEFAULT 0 CHECK (invocations >= 0),
     input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
     output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
-    cost_krw REAL NOT NULL DEFAULT 0 CHECK (cost_krw >= 0),
-    max_cost_krw REAL NOT NULL DEFAULT 150 CHECK (max_cost_krw > 0),
+    cost_micro_krw INTEGER NOT NULL DEFAULT 0 CHECK (cost_micro_krw >= 0),
+    max_cost_micro_krw INTEGER NOT NULL DEFAULT 150000000 CHECK (max_cost_micro_krw > 0),
     updated_at TEXT NOT NULL,
     PRIMARY KEY (candidate_id, lifecycle_epoch)
   ) STRICT;
@@ -200,6 +206,227 @@ function requestFingerprint(request) {
   });
 }
 
+function toExactMicroKrw(rawKrw, fallbackMicro = 0) {
+  const num = Number(rawKrw);
+  if (!Number.isFinite(num) || num < 0) return fallbackMicro;
+  return Math.round(num * MICRO_KRW_PER_KRW);
+}
+
+/**
+ * Upgrade legacy `REAL`-typed `lifecycle_budgets` table (`cost_krw`, `max_cost_krw`) to exact integer
+ * minor units (`cost_micro_krw INTEGER`, `max_cost_micro_krw INTEGER`, `currency_code TEXT`) inside
+ * `BEGIN IMMEDIATE` with row-count & currency-sum reconciliation (`REQ-11`, `docs/pm/K03.md` §6).
+ */
+export function migrateLifecycleBudgetsUp(db) {
+  const txStarted = !db.isTransaction;
+  if (txStarted) db.exec('BEGIN IMMEDIATE');
+  try {
+    const cols = db.prepare('PRAGMA table_info(lifecycle_budgets)').all();
+    if (!cols.length) {
+      if (txStarted) db.exec('COMMIT');
+      return { migrated: false, rowCount: 0, totalCostMicroKrw: 0 };
+    }
+    const colNames = new Set(cols.map((c) => c.name));
+    if (colNames.has('cost_micro_krw') && colNames.has('max_cost_micro_krw') && colNames.has('currency_code') && !colNames.has('cost_krw')) {
+      const summary = db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(cost_micro_krw), 0) AS totalMicro FROM lifecycle_budgets').get();
+      if (txStarted) db.exec('COMMIT');
+      return {
+        migrated: false,
+        rowCount: Number(summary?.cnt ?? 0),
+        totalCostMicroKrw: Number(summary?.totalMicro ?? 0)
+      };
+    }
+
+    const legacyRows = db.prepare(`
+      SELECT candidate_id, lifecycle_epoch, invocations, input_tokens, output_tokens,
+             ${colNames.has('cost_micro_krw') ? 'cost_micro_krw' : 'cost_krw'} AS raw_cost,
+             ${colNames.has('max_cost_micro_krw') ? 'max_cost_micro_krw' : 'max_cost_krw'} AS raw_max_cost,
+             updated_at
+      FROM lifecycle_budgets
+      ORDER BY candidate_id ASC, lifecycle_epoch ASC
+    `).all();
+    const isAlreadyMicro = colNames.has('cost_micro_krw');
+    let expectedMicroSum = 0;
+    const converted = legacyRows.map((row) => {
+      const costMicro = isAlreadyMicro
+        ? Math.max(0, Math.round(Number(row.raw_cost ?? 0)))
+        : toExactMicroKrw(row.raw_cost, 0);
+      const maxCostMicro = Math.max(
+        1,
+        colNames.has('max_cost_micro_krw')
+          ? Math.round(Number(row.raw_max_cost ?? DEFAULT_MAX_COST_MICRO_KRW))
+          : toExactMicroKrw(row.raw_max_cost, DEFAULT_MAX_COST_MICRO_KRW)
+      );
+      expectedMicroSum += costMicro;
+      return {
+        candidate_id: row.candidate_id,
+        lifecycle_epoch: row.lifecycle_epoch,
+        currency_code: 'KRW',
+        invocations: row.invocations,
+        input_tokens: row.input_tokens,
+        output_tokens: row.output_tokens,
+        cost_micro_krw: costMicro,
+        max_cost_micro_krw: maxCostMicro,
+        updated_at: row.updated_at
+      };
+    });
+
+    db.exec(`
+      DROP TABLE IF EXISTS lifecycle_budgets_v2;
+      CREATE TABLE lifecycle_budgets_v2 (
+        candidate_id TEXT NOT NULL,
+        lifecycle_epoch INTEGER NOT NULL CHECK (lifecycle_epoch >= 1),
+        currency_code TEXT NOT NULL DEFAULT 'KRW' CHECK (length(currency_code) = 3),
+        invocations INTEGER NOT NULL DEFAULT 0 CHECK (invocations >= 0),
+        input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
+        output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
+        cost_micro_krw INTEGER NOT NULL DEFAULT 0 CHECK (cost_micro_krw >= 0),
+        max_cost_micro_krw INTEGER NOT NULL DEFAULT 150000000 CHECK (max_cost_micro_krw > 0),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (candidate_id, lifecycle_epoch)
+      ) STRICT;
+    `);
+    const ins = db.prepare(`
+      INSERT INTO lifecycle_budgets_v2(
+        candidate_id, lifecycle_epoch, currency_code, invocations, input_tokens, output_tokens,
+        cost_micro_krw, max_cost_micro_krw, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const r of converted) {
+      ins.run(
+        r.candidate_id,
+        r.lifecycle_epoch,
+        r.currency_code,
+        r.invocations,
+        r.input_tokens,
+        r.output_tokens,
+        r.cost_micro_krw,
+        r.max_cost_micro_krw,
+        r.updated_at
+      );
+    }
+    const sourceCountRow = db.prepare('SELECT COUNT(*) AS cnt FROM lifecycle_budgets').get();
+    const verify = db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(cost_micro_krw), 0) AS totalMicro FROM lifecycle_budgets_v2').get();
+    const missingPkRow = db.prepare(`
+      SELECT COUNT(*) AS missing
+      FROM lifecycle_budgets src
+      LEFT JOIN lifecycle_budgets_v2 dst
+        ON dst.candidate_id = src.candidate_id AND dst.lifecycle_epoch = src.lifecycle_epoch
+      WHERE dst.candidate_id IS NULL
+    `).get();
+    if (
+      Number(verify?.cnt ?? -1) !== Number(sourceCountRow?.cnt ?? -2)
+      || Number(verify?.cnt ?? -1) !== converted.length
+      || Number(verify?.totalMicro ?? -1) !== expectedMicroSum
+      || Number(missingPkRow?.missing ?? -1) !== 0
+    ) {
+      throw new Error('lifecycle_budgets up-migration reconciliation failed; rolling back.');
+    }
+    db.exec(`
+      DROP TABLE lifecycle_budgets;
+      ALTER TABLE lifecycle_budgets_v2 RENAME TO lifecycle_budgets;
+    `);
+    if (txStarted) db.exec('COMMIT');
+    return {
+      migrated: true,
+      rowCount: converted.length,
+      totalCostMicroKrw: expectedMicroSum
+    };
+  } catch (error) {
+    if (txStarted) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    }
+    throw error;
+  }
+}
+
+/**
+ * Reverse migration (`down`) for `kind: migration_rollback` round-trip verification (`TC-09`).
+ */
+export function migrateLifecycleBudgetsDown(db) {
+  const txStarted = !db.isTransaction;
+  if (txStarted) db.exec('BEGIN IMMEDIATE');
+  try {
+    const cols = db.prepare('PRAGMA table_info(lifecycle_budgets)').all();
+    if (!cols.length) {
+      if (txStarted) db.exec('COMMIT');
+      return { rolledBack: false, rowCount: 0 };
+    }
+    const colNames = new Set(cols.map((c) => c.name));
+    if (!colNames.has('cost_micro_krw')) {
+      const cntRow = db.prepare('SELECT COUNT(*) AS cnt FROM lifecycle_budgets').get();
+      if (txStarted) db.exec('COMMIT');
+      return { rolledBack: false, rowCount: Number(cntRow?.cnt ?? 0) };
+    }
+
+    const rows = db.prepare(`
+      SELECT candidate_id, lifecycle_epoch, invocations, input_tokens, output_tokens,
+             cost_micro_krw, max_cost_micro_krw, updated_at
+      FROM lifecycle_budgets
+      ORDER BY candidate_id ASC, lifecycle_epoch ASC
+    `).all();
+
+    db.exec(`
+      DROP TABLE IF EXISTS lifecycle_budgets_legacy;
+      CREATE TABLE lifecycle_budgets_legacy (
+        candidate_id TEXT NOT NULL,
+        lifecycle_epoch INTEGER NOT NULL CHECK (lifecycle_epoch >= 1),
+        invocations INTEGER NOT NULL DEFAULT 0 CHECK (invocations >= 0),
+        input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
+        output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
+        cost_krw REAL NOT NULL DEFAULT 0 CHECK (cost_krw >= 0),
+        max_cost_krw REAL NOT NULL DEFAULT 150 CHECK (max_cost_krw > 0),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (candidate_id, lifecycle_epoch)
+      ) STRICT;
+    `);
+    const ins = db.prepare(`
+      INSERT INTO lifecycle_budgets_legacy(
+        candidate_id, lifecycle_epoch, invocations, input_tokens, output_tokens, cost_krw, max_cost_krw, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const r of rows) {
+      ins.run(
+        r.candidate_id,
+        r.lifecycle_epoch,
+        r.invocations,
+        r.input_tokens,
+        r.output_tokens,
+        Number(r.cost_micro_krw) / MICRO_KRW_PER_KRW,
+        Number(r.max_cost_micro_krw) / MICRO_KRW_PER_KRW,
+        r.updated_at
+      );
+    }
+    const sourceCountRow = db.prepare('SELECT COUNT(*) AS cnt FROM lifecycle_budgets').get();
+    const verify = db.prepare('SELECT COUNT(*) AS cnt FROM lifecycle_budgets_legacy').get();
+    const missingPkRow = db.prepare(`
+      SELECT COUNT(*) AS missing
+      FROM lifecycle_budgets src
+      LEFT JOIN lifecycle_budgets_legacy dst
+        ON dst.candidate_id = src.candidate_id AND dst.lifecycle_epoch = src.lifecycle_epoch
+      WHERE dst.candidate_id IS NULL
+    `).get();
+    if (
+      Number(verify?.cnt ?? -1) !== Number(sourceCountRow?.cnt ?? -2)
+      || Number(verify?.cnt ?? -1) !== rows.length
+      || Number(missingPkRow?.missing ?? -1) !== 0
+    ) {
+      throw new Error('lifecycle_budgets down-migration row-count reconciliation failed; rolling back.');
+    }
+    db.exec(`
+      DROP TABLE lifecycle_budgets;
+      ALTER TABLE lifecycle_budgets_legacy RENAME TO lifecycle_budgets;
+    `);
+    if (txStarted) db.exec('COMMIT');
+    return { rolledBack: true, rowCount: rows.length };
+  } catch (error) {
+    if (txStarted) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    }
+    throw error;
+  }
+}
+
 /**
  * SQLite-backed store implementing the exact same store port as `SuppressionApplicationStore`,
  * while eliminating the 50-item candidate truncation cap, maintaining permanent `#NNN` card numbers,
@@ -233,7 +460,13 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
       throw error;
     }
     const ro = new DatabaseSync(this.dbPath, { readOnly: true });
-    ro.exec('PRAGMA query_only = ON;');
+    try {
+      ro.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}; PRAGMA query_only = ON;`);
+      ro.prepare('SELECT COUNT(*) AS cnt FROM sqlite_schema').get();
+    } catch (error) {
+      try { ro.close(); } catch { /* ignore */ }
+      throw error;
+    }
     this.readOnlyShowcaseDb = ro;
     return ro;
   }
@@ -261,31 +494,56 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     if (this.dbPath !== ':memory:') {
       await mkdir(path.dirname(this.dbPath), { recursive: true });
     }
-    this.db = new DatabaseSync(this.dbPath);
-    this.db.exec(SCHEMA_SQL);
+    let rwDb = null;
+    let ro = null;
+    try {
+      rwDb = new DatabaseSync(this.dbPath);
+      rwDb.exec(SCHEMA_SQL);
+      migrateLifecycleBudgetsUp(rwDb);
+      this.db = rwDb;
 
-    const metaRow = this.db.prepare(`SELECT value FROM store_meta WHERE key = 'initialized'`).get();
-    if (!metaRow) {
-      let seedState = null;
-      if (this.legacyJsonPath) {
-        try {
-          const raw = await readFile(this.legacyJsonPath, 'utf8');
-          const parsed = JSON.parse(raw);
-          if (parsed?.version === APPLICATION_STATE_VERSION) seedState = parsed;
-        } catch {
-          seedState = null;
+      const metaRow = this.db.prepare(`SELECT value FROM store_meta WHERE key = 'initialized'`).get();
+      if (!metaRow) {
+        let seedState = null;
+        if (this.legacyJsonPath) {
+          try {
+            const raw = await readFile(this.legacyJsonPath, 'utf8');
+            const parsed = JSON.parse(raw);
+            if (parsed?.version === APPLICATION_STATE_VERSION) seedState = parsed;
+          } catch {
+            seedState = null;
+          }
         }
+        seedState ??= createInitialApplicationState({ clock: this.clock });
+        await this.persist(seedState);
+        this.db.prepare(`INSERT OR REPLACE INTO store_meta(key, value) VALUES ('initialized', '1')`).run();
       }
-      seedState ??= createInitialApplicationState({ clock: this.clock });
-      await this.persist(seedState);
-      this.db.prepare(`INSERT OR REPLACE INTO store_meta(key, value) VALUES ('initialized', '1')`).run();
-    }
 
-    if (this.dbPath !== ':memory:') {
-      this.readOnlyShowcaseDb = new DatabaseSync(this.dbPath, { readOnly: true });
-      this.readOnlyShowcaseDb.exec('PRAGMA query_only = ON;');
+      if (this.dbPath !== ':memory:') {
+        ro = new DatabaseSync(this.dbPath, { readOnly: true });
+        ro.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}; PRAGMA query_only = ON;`);
+        this.readOnlyShowcaseDb = ro;
+      }
+      return await this.readState();
+    } catch (error) {
+      this.db = null;
+      this.readOnlyShowcaseDb = null;
+      try { ro?.close(); } catch { /* ignore */ }
+      try { rwDb?.close(); } catch { /* ignore */ }
+      throw error;
     }
-    return this.readState();
+  }
+
+  async checkReadiness() {
+    if (this.readOnlyMode) {
+      const ro = await this.#tryAttachReadOnlyHandle();
+      if (!ro) return { ok: true, detail: 'readonly_sqlite_empty' };
+      ro.prepare('SELECT COUNT(*) AS cnt FROM sqlite_schema').get();
+      return { ok: true, detail: 'readonly_sqlite_ready' };
+    }
+    if (!this.db) await this.initialize();
+    this.db.prepare('SELECT 1 AS ok FROM store_meta LIMIT 1').get();
+    return { ok: true, detail: 'rw_sqlite_ready' };
   }
 
   #nextCardNumber() {
@@ -302,7 +560,7 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     const meta = Object.fromEntries(metaRows.map((r) => [r.key, r.value]));
 
     const candidateRows = this.db.prepare('SELECT card_number, locked_non_commercial, lifecycle_epoch, record_json FROM candidates ORDER BY rowid ASC').all();
-    const budgetRows = this.db.prepare('SELECT candidate_id, lifecycle_epoch, invocations, input_tokens, output_tokens, cost_krw, max_cost_krw FROM lifecycle_budgets').all();
+    const budgetRows = this.db.prepare('SELECT candidate_id, lifecycle_epoch, currency_code, invocations, input_tokens, output_tokens, cost_micro_krw, max_cost_micro_krw FROM lifecycle_budgets').all();
     const budgetByKey = new Map(budgetRows.map((b) => [`${b.candidate_id}::${b.lifecycle_epoch}`, b]));
 
     const candidates = candidateRows.map((row) => {
@@ -315,10 +573,15 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
         parsed.epochBudget = {
           ...(parsed.epochBudget ?? {}),
           lifecycleEpoch: parsed.lifecycleEpoch,
+          currencyCode: bRow.currency_code || 'KRW',
           invocations: bRow.invocations,
+          inputTokens: bRow.input_tokens,
+          outputTokens: bRow.output_tokens,
           totalChars: bRow.input_tokens + bRow.output_tokens,
-          costKrw: bRow.cost_krw,
-          maxCostKrw: bRow.max_cost_krw,
+          costMicroKrw: bRow.cost_micro_krw,
+          maxCostMicroKrw: bRow.max_cost_micro_krw,
+          costKrw: bRow.cost_micro_krw / MICRO_KRW_PER_KRW,
+          maxCostKrw: bRow.max_cost_micro_krw / MICRO_KRW_PER_KRW,
           maxInvocations: parsed.epochBudget?.maxInvocations ?? 16
         };
       }
@@ -365,12 +628,23 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
       const bKey = `${bRow.candidate_id}::${bRow.lifecycle_epoch}`;
       const prevB = parsedSafetyLedger.lifecycleBudgets?.[bKey];
       parsedSafetyLedger.lifecycleBudgets ??= {};
+      const prevMicro = Number.isInteger(prevB?.costMicroKrw)
+        ? prevB.costMicroKrw
+        : toExactMicroKrw(prevB?.costKrw ?? 0, 0);
+      const prevMaxMicro = Number.isInteger(prevB?.maxCostMicroKrw) && prevB.maxCostMicroKrw > 0
+        ? prevB.maxCostMicroKrw
+        : toExactMicroKrw(prevB?.maxCostKrw ?? 150, DEFAULT_MAX_COST_MICRO_KRW);
+      const mergedMicro = Math.max(prevMicro, bRow.cost_micro_krw);
+      const mergedMaxMicro = Math.min(prevMaxMicro, bRow.max_cost_micro_krw || DEFAULT_MAX_COST_MICRO_KRW);
       parsedSafetyLedger.lifecycleBudgets[bKey] = {
+        currencyCode: bRow.currency_code || 'KRW',
         invocations: Math.max(prevB?.invocations ?? 0, bRow.invocations),
         totalChars: Math.max(prevB?.totalChars ?? 0, bRow.input_tokens + bRow.output_tokens),
-        costKrw: Math.max(prevB?.costKrw ?? 0, bRow.cost_krw),
+        costMicroKrw: mergedMicro,
+        maxCostMicroKrw: mergedMaxMicro,
+        costKrw: mergedMicro / MICRO_KRW_PER_KRW,
         maxInvocations: Math.min(prevB?.maxInvocations ?? 16, 16),
-        maxCostKrw: Math.min(prevB?.maxCostKrw ?? 150, bRow.max_cost_krw || 150)
+        maxCostKrw: mergedMaxMicro / MICRO_KRW_PER_KRW
       };
       parsedSafetyLedger.maxEpochByCandidate ??= {};
       parsedSafetyLedger.maxEpochByCandidate[bRow.candidate_id] = Math.max(
@@ -493,14 +767,15 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
       `);
 
       const upsertBudget = this.db.prepare(`
-        INSERT INTO lifecycle_budgets(candidate_id, lifecycle_epoch, invocations, input_tokens, output_tokens, cost_krw, max_cost_krw, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO lifecycle_budgets(candidate_id, lifecycle_epoch, currency_code, invocations, input_tokens, output_tokens, cost_micro_krw, max_cost_micro_krw, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(candidate_id, lifecycle_epoch) DO UPDATE SET
+          currency_code = excluded.currency_code,
           invocations = MAX(lifecycle_budgets.invocations, excluded.invocations),
           input_tokens = MAX(lifecycle_budgets.input_tokens, excluded.input_tokens),
           output_tokens = MAX(lifecycle_budgets.output_tokens, excluded.output_tokens),
-          cost_krw = MAX(lifecycle_budgets.cost_krw, excluded.cost_krw),
-          max_cost_krw = excluded.max_cost_krw,
+          cost_micro_krw = MAX(lifecycle_budgets.cost_micro_krw, excluded.cost_micro_krw),
+          max_cost_micro_krw = MIN(lifecycle_budgets.max_cost_micro_krw, excluded.max_cost_micro_krw),
           updated_at = excluded.updated_at
       `);
 
@@ -533,14 +808,29 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
         );
 
         const eb = candidate.epochBudget ?? {};
+        const costMicro = Number.isInteger(eb.costMicroKrw) && eb.costMicroKrw >= 0
+          ? eb.costMicroKrw
+          : toExactMicroKrw(eb.costKrw ?? 0, 0);
+        const maxCostMicro = Math.max(
+          1,
+          Number.isInteger(eb.maxCostMicroKrw) && eb.maxCostMicroKrw > 0
+            ? eb.maxCostMicroKrw
+            : toExactMicroKrw(eb.maxCostKrw ?? 150, DEFAULT_MAX_COST_MICRO_KRW)
+        );
+        const totalChars = Math.max(0, Math.round(Number(eb.totalChars ?? 0)));
+        const outTokens = Number.isInteger(eb.outputTokens) && eb.outputTokens >= 0
+          ? Math.min(eb.outputTokens, totalChars)
+          : 0;
+        const inTokens = Math.max(0, totalChars - outTokens);
         upsertBudget.run(
           candidate.id,
           epoch,
-          Math.max(0, Number(eb.invocations ?? 0)),
-          Math.max(0, Math.round(Number(eb.totalChars ?? 0))),
-          0,
-          Math.max(0, Number(eb.costKrw ?? 0)),
-          Math.max(1, Number(eb.maxCostKrw ?? 150)),
+          'KRW',
+          Math.max(0, Math.round(Number(eb.invocations ?? 0))),
+          inTokens,
+          outTokens,
+          costMicro,
+          maxCostMicro,
           candidate.updatedAt || now
         );
       }
@@ -724,7 +1014,7 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
 
   async #writeJsonMirror() {
     const candidateRows = this.db.prepare('SELECT card_number, locked_non_commercial, lifecycle_epoch, record_json FROM candidates ORDER BY rowid ASC').all();
-    const budgetRows = this.db.prepare('SELECT candidate_id, lifecycle_epoch, invocations, input_tokens, output_tokens, cost_krw, max_cost_krw FROM lifecycle_budgets').all();
+    const budgetRows = this.db.prepare('SELECT candidate_id, lifecycle_epoch, currency_code, invocations, input_tokens, output_tokens, cost_micro_krw, max_cost_micro_krw FROM lifecycle_budgets').all();
     const budgetByKey = new Map(budgetRows.map((b) => [`${b.candidate_id}::${b.lifecycle_epoch}`, b]));
 
     const candidates = candidateRows.map((row) => {
@@ -737,10 +1027,15 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
         parsed.epochBudget = {
           ...(parsed.epochBudget ?? {}),
           lifecycleEpoch: parsed.lifecycleEpoch,
+          currencyCode: bRow.currency_code || 'KRW',
           invocations: bRow.invocations,
+          inputTokens: bRow.input_tokens,
+          outputTokens: bRow.output_tokens,
           totalChars: bRow.input_tokens + bRow.output_tokens,
-          costKrw: bRow.cost_krw,
-          maxCostKrw: bRow.max_cost_krw,
+          costMicroKrw: bRow.cost_micro_krw,
+          maxCostMicroKrw: bRow.max_cost_micro_krw,
+          costKrw: bRow.cost_micro_krw / MICRO_KRW_PER_KRW,
+          maxCostKrw: bRow.max_cost_micro_krw / MICRO_KRW_PER_KRW,
           maxInvocations: parsed.epochBudget?.maxInvocations ?? 16
         };
       }

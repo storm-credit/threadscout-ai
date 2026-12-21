@@ -1,18 +1,18 @@
 - id: R-01
   title: SQLite lifecycle_budgets의 부동소수점(REAL) 화폐 저장 및 busy_timeout 미설정으로 인한 예산 경계 오차·동시 읽기/쓰기 잠금 실패 위험
   severity: medium
-  status: open
+  status: closed
   owner: AI 코딩 에이전트
-  response: Slice N(T07)에서 INTEGER 밀리원(cost_milli_krw, max_cost_milli_krw) + currency_code로 무손실 마이그레이션하고 PRAGMA busy_timeout=5000 및 왕복 롤백 시험(TC-09)을 적용한다.
+  response: Slice N(T07)에서 INTEGER 마이크로원(cost_micro_krw, max_cost_micro_krw) + currency_code로 무손실 마이그레이션하고 RW/RO 양쪽 PRAGMA busy_timeout=5000 및 왕복 롤백 시험(TC-09)을 완료했다.
   reqs: [REQ-11]
   created_at: '2026-12-22'
 
 - id: R-02
   title: 컨테이너·리버스 프록시 배포 시 단일 /api/health의 DB 초기화 결합으로 인한 일시적 저장소 지연 시 연쇄 재시작 위험 및 요청 추적 로그 부재
   severity: medium
-  status: open
+  status: closed
   owner: AI 코딩 에이전트
-  response: Slice N(T08)에서 DB 미호출 /healthz와 저장소 점검 /readyz를 분리(/api/health 하위 호환 유지)하고 trace_id 기반 비밀값 마스킹 JSON 로거(TC-10)를 적용한다.
+  response: Slice N(T08)에서 DB 미호출 /healthz(Dockerfile HEALTHCHECK 연동)와 저장소 점검 /readyz를 분리(/api/health 하위 호환 유지)하고 x-trace-id 비밀값 마스킹 JSON 로거(TC-10)를 완료했다.
   reqs: [REQ-12]
   created_at: '2026-12-22'
 
