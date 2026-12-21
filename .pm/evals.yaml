@@ -1,0 +1,91 @@
+acceptance_and_eval:
+  scoring_method: binary_pass_fail
+  pass_criteria: >-
+    Spike 0 마스터 하네스 골든 픽스처와 AT-01~48 수용 기준에서 무근거 사실 추가, UsageRecord 없는 체험 표현,
+    오프셋 0 대가성 고지 누락, 미허가 미디어 합성, 비신뢰 데이터 펜스 이탈, 16규칙 한국어 AI투 위반이 단 1건이라도 발생하면 실패다.
+    표본이 0건이거나 폴백으로 건너뛴 검사는 NOT_MEASURED(fail-closed)로 판정한다.
+  golden_set_count: 28
+  held_out_set_count: 10
+  target_score: 100
+  held_out_score: 100
+  rationale_recorded: true
+  error_analysis_done: true
+  judge_calibrated: not_applicable
+  failure_modes:
+    - id: FM-DISCLOSURE-OMISSION
+      title: 간접 쇼케이스(#NNN) 유상 지시 본문이나 OG 설명에서 오프셋 0 법정 대가성 고지가 빠지거나 잘림
+      severity: high
+      status: mitigated
+      mitigation: Guardian 오프셋 0 검사(AT-45), 미고지 발행 후 SQLite 비영리 영구 잠금 트리거(BS-60), Slide-1 말줄임 금지 4단계 축소기로 원천 차단했다.
+    - id: FM-FAKE-EXPERIENCE
+      title: 검증된 UsageRecord 없이 직접 써 본 후기처럼 서술하거나 확인되지 않은 유명인 추천·동일 모델을 단정함
+      severity: high
+      status: mitigated
+      mitigation: Verifier 독립 2출처 판정, G0~G4 x R0~R5 2축 차단, Guardian 비가역 block 규칙 및 novel-writing-skills 미확인 모델 분기로 차단했다.
+    - id: FM-INDIRECT-INJECTION
+      title: 외부 출처 발췌나 사용자 붙여넣기 근거(user_evidence) 안의 악성 지시문이 런타임 프롬프트 경계를 오염시킴
+      severity: high
+      status: mitigated
+      mitigation: 호출마다 페이로드 부재를 검증한 128비트 CSPRNG 난수 펜스(passive-data-fencer.mjs)와 닫힌 도구 브로커 허용목록으로 격리했다.
+    - id: FM-BUDGET-FLOAT-DRIFT
+      title: SQLite lifecycle_budgets의 부동소수점(REAL) 화폐 누적 오차로 후보당 150원 하드캡 경계가 흔들림
+      severity: medium
+      status: open
+      mitigation: Slice N(T07)에서 INTEGER 밀리원(cost_milli_krw, max_cost_milli_krw) + currency_code 스키마로 무손실 이관하고 왕복 롤백 시험(TC-09)을 추가한다.
+
+checkpoints:
+  - id: A
+    name: 데이터·신원·미디어 권리 및 비신뢰 펜스 준비
+    status: pass
+    owner: 오너
+    exit_criteria: 독립 2출처 신원 매칭, G0~G4/R0~R5 이슈 등급, 미디어 권리 폴백, 128비트 CSPRNG 펜스 검증 통과
+    stop_criteria: 단일 출처가 exact로 승격되거나 권리 미확인 제3자 이미지가 게시 경로에 노출되면 즉시 중단
+    evidence: TC-01, TC-03, TC-06
+  - id: B
+    name: 한국어 4각도 카피·16규칙 Guardian 및 골든 평가셋 검증
+    status: pass
+    owner: 오너
+    exit_criteria: F01~F28 골든 픽스처 및 novel-writing-skills 16규칙·check_prose 검증 100% 통과, 법정 고지 오탐 0건
+    stop_criteria: AI투·번역투 문장이나 무근거 체험어가 Guardian pass를 통과하면 즉시 중단
+    evidence: TC-01, TC-04
+  - id: C
+    name: 상업 퍼널 오프셋 0 고지·표면 격리·백업 복원 안전장치
+    status: pass
+    owner: 오너
+    exit_criteria: 오프셋 0 고지, 원본 쇼핑몰 URL 차단, BS-60 영구 잠금, public_showcase 읽기 전용 분리, SHA-256 백업/복원 통과
+    stop_criteria: 공개 /showcase 응답에 닫힌 9필드 외 내부 필드가 1개라도 유출되면 즉시 중단
+    evidence: TC-02, TC-05, TC-06
+  - id: D
+    name: 시니어 DBA 화폐 정수화·동시성 바닥선 및 SRE 프로브 분리·마스킹 로깅
+    status: pending
+    owner: AI 코딩 에이전트
+    exit_criteria: Slice N(T07·T08) 구현 후 TC-09(migration_rollback) 및 TC-10(/healthz·/readyz·마스킹 로그) 전수 pass
+    stop_criteria: 기존 REAL 예산 데이터 이관 손실 또는 /healthz 내 DB I/O 호출이 1건이라도 남으면 병합 중단
+    evidence: TC-09, TC-10
+  - id: E
+    name: 정적 /showcase 외부 무료 호스팅 스모크 및 수동 제휴 단위경제성 실증
+    status: pending
+    owner: 오너
+    exit_criteria: 외부 정적 호스팅 스모크(TC-11) 통과 및 첫 정산 주기 게시물당 순기여액 0원 초과 확인
+    stop_criteria: 플랫폼 정책 위반 경고 또는 정산 전환율 0% 지속 시 라이브 API 확장 보류
+    evidence: TC-11
+
+safety_controls:
+  permission_boundary: 고정 6에이전트는 닫힌 읽기·검증·초안 도구만 호출하며 게시·결제·인증·외부 스크래핑 도구는 tool-broker.mjs가 코드 계층에서 거부한다. 최종 승인과 발행 기록은 인증된 오너 세션에서만 실행한다.
+  kill_switch: true
+  kill_switch_tested: pass
+  manual_fallback: THREADSCOUT_GLOBAL_KILL_SWITCH=1로 예약·쇼케이스 노출을 즉시 내리고 오너가 수동 검증한 텍스트 단일 포스트 또는 정적 번들 롤백으로 대체한다.
+  shadow_mode: active
+  shadow_mode_min_days: 14
+  rollback_owner: 오너
+  indirect_injection_tested: pass
+  unbounded_consumption_guard: true
+  output_handling_validated: true
+
+review_and_ops:
+  sme_reviewer: 오너
+  sme_weekly_minutes_required: 90
+  sme_weekly_minutes_allocated: 120
+  feedback_template_ready: true
+  post_launch_owner: 오너
+  review_cadence: 주 1회 pm sync 상태 카드·OutcomeSnapshot 수익 학습 요약 점검 및 후보별 발행 전 Step 3 승인 검수

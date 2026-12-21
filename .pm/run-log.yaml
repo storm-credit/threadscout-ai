@@ -1,0 +1,7 @@
+# 실행 기록 — pm CLI가 덧붙인다(§7.2). 다시 만들 수 없는 기록
+- {seq: 1, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: c724b7c4d18ce77d099722804841f630235c345c15c961bd8afffc43148fd7f2, exit: 1}
+- {seq: 2, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: c724b7c4d18ce77d099722804841f630235c345c15c961bd8afffc43148fd7f2, exit: 1}
+- {seq: 3, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 156512e5accd32fc743813697d37da79f4e97021db9bbb91dc236ec1831150de, exit: 0}
+- {seq: 4, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 156512e5accd32fc743813697d37da79f4e97021db9bbb91dc236ec1831150de, exit: 0}
+- {seq: 5, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 04b0243ef2959005b71f079a00f228d9d6540723047a3ea732cd608041a6ec7e, exit: 0}
+- {seq: 6, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 04b0243ef2959005b71f079a00f228d9d6540723047a3ea732cd608041a6ec7e, exit: 0}

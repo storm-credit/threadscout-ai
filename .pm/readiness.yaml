@@ -1,0 +1,86 @@
+env:
+  runtime_pinned: true
+  env_example_checked: true
+  missing_env_keys: []
+  smoke_test: pass
+  parity: unknown
+  git_ssot: true
+  secrets_tool: Floor Guard 고신뢰 시크릿 패턴 검사 활성 (로컬 gitleaks 바이너리는 NOT_MEASURED)
+  backup_restore_tested: pass
+data_governance:
+  inventory_done: true
+  usage_rights_confirmed: true
+  retention_defined: true
+  pii_filter_verified: true
+  negative_access_test: pass
+ai_ops:
+  enabled: false
+  structured_logging: true
+  prompt_model_versioning: true
+  p95_latency_ms_limit: 1500
+  p95_latency_ms_actual: 45
+  daily_cost_limit: 1500
+  daily_cost_actual: 0
+  currency: KRW
+  alert_owner: 오너
+governance:
+  escalation_owner: 오너
+  escalation_threshold: 후보당 150원 예산 초과(429), 미고지 상업 게시 감지(BS-60), 외부 라이브 API 활성화 또는 원격 푸시 직전 즉시 중단 후 오너 승인
+  contingency_reserve: 50000
+  currency: KRW
+  benefits_metric: 후보 1건당 검수·카드 준비 시간(10분 이하) 및 정산 확정 제휴 순기여액(KRW)
+  sustainability_note: Node 24 표준 라이브러리 전용(외부 런타임 npm 의존성 0개) 및 결정론적 로컬 카피·정적 .zip 쇼케이스로 상시 서버·LLM 유휴 비용 0원 유지
+  ground_rules_agreed: true
+  transition_criteria: npm run verify 및 pm validate 오류 0건, maos-critic 차단 0건, 정적 /showcase 외부 배포 스모크(TC-11) 통과 후 오너 승인 범위만 운영 전환
+ux_quality:
+  ui_applicable: true
+  ia_and_flow_defined: true
+  domain_tokens_defined: true
+  ai_cliche_audit_passed: true
+  plain_user_copy_verified: true
+  complete_crud_zero_state: pass
+  mobile_ergonomics_verified: pass
+  live_visual_critic_passed: pass
+  banned_terms:
+    - 초개인화
+    - 올인원
+    - 심리스
+    - 차세대
+    - 엔티티 서브밋
+    - 모달 디스패치
+dora:
+  max_batch_days: 5
+  deploy_frequency: 주 2~3회 기능 슬라이스 병합 (PR #12~#37)
+  lead_time_hours: 6
+  lead_time_limit_hours: 24
+  change_failure_rate_pct: 0
+  change_failure_rate_limit_pct: 10
+  mttr_minutes: 15
+  mttr_limit_minutes: 60
+  rework_rate_pct: 7
+dba_quality:
+  db_applicable: true
+  engine: sqlite
+  schema_paths:
+    - packages/database/src/sqlite-store.mjs
+  erd_defined: true
+  # GAP-01: a212526 기준 lifecycle_budgets.cost_krw 및 max_cost_krw가 REAL 타입이므로 Slice N(T07) 마이그레이션 전까지 정직하게 fail로 기록한다.
+  money_exact_numeric: fail
+  utc_timezone_policy: true
+  fk_and_query_indexed: true
+  # GAP-01: STRICT·WAL·BEGIN IMMEDIATE는 적용됐으나 PRAGMA busy_timeout=5000이 빠져 있어 Slice N(T07) 전까지 false로 기록한다.
+  engine_concurrency_configured: false
+  migration_rollback_tested: not_run
+  pii_ledger_isolated: pass
+  migration_reconciled: not_applicable
+ops_security:
+  service_applicable: true
+  # GAP-02: /api/health 호출 전 ensureInitialized()가 실행되므로 무-I/O /healthz와 DB 점검 /readyz 분리는 Slice N(T08)에서 완료한다.
+  liveness_readiness_separated: not_run
+  structured_redacted_logging: false
+  incident_runbook_defined: true
+  threat_model_reviewed: true
+  webhook_contract_tested: pass
+  dependency_lock_and_rotation: false
+  license_and_asset_cleared: pass
+  post_deploy_smoke_tested: not_run

@@ -1,0 +1,148 @@
+calendar: kr
+start: '2026-11-27'
+appetite_days: 45
+max_batch_days: 5
+stale_backlog_days: 14
+estimate_basis: reference_class
+reference_class_note: 2026-08~12 ThreadScout AI PR #12~#37(14개 기능·보안 슬라이스, 슬라이스당 1~3근무일 실측) 준거집단 기준
+tasks:
+  - id: T01
+    name: 마스터 스펙 v1.1·고정 6에이전트 하네스·Option B SQLite WAL 및 스튜디오 기반 구축
+    duration: 2
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-ENG
+    phase_kind: downhill
+    reqs: [REQ-01, REQ-02, REQ-05, REQ-07, REQ-08]
+    artifact: A20
+    cost: 0
+    actual:
+      start: '2026-11-27'
+      finish: '2026-11-27'
+      progress: 100
+
+  - id: T02
+    name: 단일 포스트 퍼블리셔·예약 큐·수익 학습 및 퍼블릭 피겨 2축·미디어 권리·Floor Guard 구축
+    duration: 2
+    depends_on: [T01]
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-ENG
+    phase_kind: downhill
+    reqs: [REQ-03, REQ-09]
+    artifact: A21
+    cost: 0
+    actual:
+      start: '2026-11-27'
+      finish: '2026-11-27'
+      progress: 100
+
+  - id: T03
+    name: 운영자 인증·표면 격리, 상업 퍼널 #NNN 단조 예약 및 동적 OG·Slide-2 카드 내보내기
+    duration: 2
+    depends_on: [T02]
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-ENG
+    phase_kind: downhill
+    reqs: [REQ-06, REQ-07, REQ-10]
+    artifact: K04
+    cost: 0
+    actual:
+      start: '2026-11-27'
+      finish: '2026-11-28'
+      progress: 100
+
+  - id: T04
+    name: 6+ 보관함 도달성·SHA-256 상태 백업/복원 및 정적 /showcase .zip 번들 내보내기
+    duration: 3
+    depends_on: [T03]
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-ENG
+    phase_kind: downhill
+    reqs: [REQ-01, REQ-07, REQ-10]
+    artifact: A40
+    cost: 0
+    actual:
+      start: '2026-12-01'
+      finish: '2026-12-06'
+      progress: 100
+
+  - id: T05
+    name: 공용 novel-writing-skills 한국어 카피·16규칙 Guardian 및 Slide-1 실사진 커버·원클릭 준비 구현
+    duration: 3
+    depends_on: [T04]
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-ENG
+    phase_kind: downhill
+    reqs: [REQ-02, REQ-04, REQ-08]
+    artifact: A21
+    cost: 0
+    actual:
+      start: '2026-12-07'
+      finish: '2026-12-13'
+      progress: 100
+
+  - id: T06
+    name: pm-core v0.8 온보딩(.pm/·docs/pm/) 및 시니어 DBA·SRE 프로덕션 갭 감사
+    duration: 1
+    depends_on: [T05]
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-PRODUCT
+    kind: management
+    phase_kind: downhill
+    artifact: A04
+    cost: 0
+    actual:
+      start: '2026-12-22'
+      finish: '2026-12-22'
+      progress: 100
+
+  - id: T07
+    name: Slice N-1 — SQLite 화폐 정수 최소단위(INTEGER 밀리원) 무중단 마이그레이션·롤백 시험 및 busy_timeout=5000 적용
+    duration: 2
+    depends_on: [T06]
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-ENG
+    phase_kind: downhill
+    reqs: [REQ-11]
+    artifact: K03
+    cost: 0
+
+  - id: T08
+    name: Slice N-2 — 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 마스킹 구조화 로깅 구현
+    duration: 2
+    depends_on: [T07]
+    owner: AI 코딩 에이전트
+    reviewer: 오너
+    role: RL-ENG
+    phase_kind: downhill
+    reqs: [REQ-12]
+    artifact: K07
+    cost: 0
+
+  - id: T09
+    name: 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설
+    duration: 3
+    depends_on: [T08]
+    owner: 오너
+    role: RL-PRODUCT
+    phase_kind: uphill
+    reqs: [REQ-06, REQ-07, REQ-08, REQ-09]
+    artifact: A40
+    cost: 0
+
+  - id: T10
+    name: 첫 정산 주기 OutcomeSnapshot 실측 기반 단위경제성(H1·H2) 판정 및 라이브 API 활성화 게이트 검토
+    duration: 4
+    depends_on: [T09]
+    owner: 오너
+    role: RL-PRODUCT
+    phase_kind: uphill
+    reqs: [REQ-09]
+    artifact: A70
+    cost: 0

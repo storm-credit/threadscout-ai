@@ -1,0 +1,51 @@
+- id: D-01
+  title: 공개 검증 쇼케이스(#NNN) + 단일 루트 포스트 + 쿠팡 파트너스·네이버 쇼핑커넥트 이중 제휴 아키텍처(Option B) 채택 및 비공식 스크래핑 전면 배제
+  basis_kind: decision
+  status: accepted
+  decided_by: 오너
+  decided_at: '2026-11-27'
+  source_ref: docs/DECISION_LOG.md (2026-11-27 Option B 결정)
+  hypotheses: [H2]
+  reqs: [REQ-02, REQ-06, REQ-07, REQ-09]
+  tasks: [T01, T02, T03]
+
+- id: D-02
+  title: Node 24 내장 node:sqlite(WAL + STRICT + 한글 자모 NFD FTS5 + 읽기 전용 쇼케이스 핸들) 기본 채택 및 JSON 폴백 유지
+  basis_kind: decision
+  status: accepted
+  decided_by: 오너
+  decided_at: '2026-11-27'
+  source_ref: docs/DECISION_LOG.md (2026-11-27 SQLite WAL 및 하이브리드 스튜디오 결정)
+  reqs: [REQ-05, REQ-07, REQ-11]
+  tasks: [T01, T04]
+
+- id: D-03
+  title: 공용 storm-credit/novel-writing-skills 정본 기반 결정론적 한국어 카피 엔진 및 16규칙 Guardian 게이트 채택(Slice L)
+  basis_kind: decision
+  status: accepted
+  decided_by: 오너
+  decided_at: '2026-12-07'
+  source_ref: docs/DECISION_LOG.md (2026-12-07 Slice L 결정)
+  reqs: [REQ-04]
+  tasks: [T05]
+
+- id: D-04
+  title: 권리 검증(owned/licensed) 로컬 사진 전용 1080x1350 Slide-1 커버 합성기 및 사람 승인 직전 정지 원클릭 prepare_for_approval 채택(Slice M)
+  basis_kind: decision
+  status: accepted
+  decided_by: 오너
+  decided_at: '2026-12-13'
+  source_ref: docs/DECISION_LOG.md (2026-12-13 Slice M 결정)
+  hypotheses: [H1]
+  reqs: [REQ-02, REQ-08]
+  tasks: [T05]
+
+- id: D-05
+  title: pm-core v0.8(hybrid + internal, data_tier internal, obsidian_hubs) 온보딩 분리 커밋 직후 Slice N(DBA 화폐 INTEGER 마이그레이션·busy_timeout + SRE /healthz·/readyz·마스킹 trace_id 로깅) 즉시 실행
+  basis_kind: decision
+  status: accepted
+  decided_by: 오너
+  decided_at: '2026-12-22'
+  source_ref: .pm/discovery.yaml (RQ-01~04 및 BS-02 채택 응답)
+  reqs: [REQ-11, REQ-12]
+  tasks: [T06, T07, T08]

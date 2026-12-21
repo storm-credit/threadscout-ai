@@ -1,0 +1,141 @@
+- id: TC-01
+  title: 고정 6에이전트 허브 계약·도구 상한(<=5)·Spike 0 골든 픽스처(F01~F28) 및 CAS 무효화 검증
+  reqs: [REQ-02, REQ-05]
+  env: local
+  kind: unit
+  negative_case: true
+  baseline_expected: 6에이전트 외 등록·허용 외 도구·구버전 CAS·예산 초과(F12) 모두 차단 및 영수증 기록
+  expected: 6에이전트 외 등록·허용 외 도구·구버전 CAS·예산 초과(F12) 모두 차단 및 영수증 기록
+  result: pass
+  actual: master-harness-spike0 및 check:governance 6에이전트(<=5 tools) 전수 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/master-harness-spike0.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+
+- id: TC-02
+  title: 기회 인박스 5카드 분리·오너 4축 억제(AT-14)·후보 중복 억제·6+ 보관함 도달성 및 백업/복원 검증
+  reqs: [REQ-01, REQ-05, REQ-10]
+  env: local
+  kind: integration
+  negative_case: true
+  baseline_expected: SQLite·JSON 양쪽에서 억제·중복·6+ 보관함·예시초기화 방어·SHA-256 백업 복원 및 safetyLedger 보존 일치
+  expected: SQLite·JSON 양쪽에서 억제·중복·6+ 보관함·예시초기화 방어·SHA-256 백업 복원 및 safetyLedger 보존 일치
+  result: pass
+  actual: at14-suppression, candidate-dedupe, operator-archive-and-backup-safety 통합 시험 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/operator-archive-and-backup-safety.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+
+- id: TC-03
+  title: 퍼블릭 피겨 2축(G0~G4 x R0~R5)·발견/게시 미디어 권리 폴백 및 Floor Guard 거버넌스 검증
+  reqs: [REQ-03]
+  env: local
+  kind: unit
+  negative_case: true
+  baseline_expected: 루머(G4/R5)·무근거 유명인 추천·미허가 미디어 재업로드 차단 및 양방향 추적성 고아 0건
+  expected: 루머(G4/R5)·무근거 유명인 추천·미허가 미디어 재업로드 차단 및 양방향 추적성 고아 0건
+  result: pass
+  actual: issue-media-and-floor-guard 및 check-governance-and-floor 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/issue-media-and-floor-guard.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+
+- id: TC-04
+  title: novel-writing-skills 기반 한국어 4각도 카피 엔진(존댓말/평서체) 및 16규칙 Guardian AI투·체험어 검수
+  reqs: [REQ-04]
+  env: local
+  kind: unit
+  negative_case: true
+  baseline_expected: 500자 이하·문단 200자 이하·용언 활용 무결성 충족, AI투 16종 검출 및 법정 고지문 오탐 0건(stays-quiet)
+  expected: 500자 이하·문단 200자 이하·용언 활용 무결성 충족, AI투 16종 검출 및 법정 고지문 오탐 0건(stays-quiet)
+  result: pass
+  actual: novelist-korean-copy-audit 및 korean-copy-engine-and-ttl-reconfirm 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/novelist-korean-copy-audit.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+
+- id: TC-05
+  title: 오프셋 0 대가성 고지·원본 쇼핑몰 URL 차단·BS-60 비영리 영구 잠금·닫힌 9필드 /showcase·OG·정적 .zip 검증
+  reqs: [REQ-06, REQ-07]
+  env: local
+  kind: integration
+  negative_case: true
+  baseline_expected: 미고지 상업 표면 차단, BS-60 SQLite 트리거 역전 거부, 9필드 외 유출 0건, 보호 경로 .zip 내보내기 차단
+  expected: 미고지 상업 표면 차단, BS-60 SQLite 트리거 역전 거부, 9필드 외 유출 0건, 보호 경로 .zip 내보내기 차단
+  result: pass
+  actual: option-b-commercial, commercial-funnel-and-showcase-integrity, visual-og, static-showcase 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/static-showcase-and-maos-023.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+
+- id: TC-06
+  title: 운영자 상수시간 인증·3종 표면 격리·CSRF/DNS 리바인딩 방어·CSPRNG 펜스 보안 음수 시험
+  reqs: [REQ-10]
+  env: local
+  kind: security_negative
+  negative_case: true
+  baseline_expected: 비인증 401·위조 쿠키 브루트포스 잠금·교차 출처 403·public_showcase 쓰기 403·소스 .mjs 열람 403 차단
+  expected: 비인증 401·위조 쿠키 브루트포스 잠금·교차 출처 403·public_showcase 쓰기 403·소스 .mjs 열람 403 차단
+  result: pass
+  actual: operator-auth-and-showcase-split(sqlite+json) 및 passive-data-fencer 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/operator-auth-and-showcase-split.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+
+- id: TC-07
+  title: 단일 루트 포스트(no reply_to_id)·외부 라이브 소스 계약(ready=false)·타임아웃 대사 및 수익 학습 가드레일 검증
+  reqs: [REQ-09]
+  env: local
+  kind: contract_external
+  negative_case: true
+  baseline_expected: reply_to_id 포함 페이로드 거부, 타임아웃 unknown_remote_state 격리, 모든 라이브 어댑터 네트워크 호출 0건
+  expected: reply_to_id 포함 페이로드 거부, 타임아웃 unknown_remote_state 격리, 모든 라이브 어댑터 네트워크 호출 0건
+  result: pass
+  actual: live-preflight-publisher, queue-analytics-provenance, phase2f-source-readiness 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/live-preflight-publisher.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+
+- id: TC-08
+  title: 360x740·1440x900 스튜디오 UI, 로컬 1080x1350 Slide-1 실사진 커버 권리 차단 및 원클릭 prepare_for_approval E2E 검증
+  reqs: [REQ-02, REQ-08]
+  env: local
+  kind: e2e_ui
+  negative_case: true
+  baseline_expected: 가로 넘침 0px, 비허가 미디어 Slide-1 합성 차단, prepare_for_approval 5개 분기·requestId 재생·429 예산 롤백 통과
+  expected: 가로 넘침 0px, 비허가 미디어 Slide-1 합성 차단, prepare_for_approval 5개 분기·requestId 재생·429 예산 롤백 통과
+  result: pass
+  actual: slide1-photo-cover-and-oneclick-prep 및 실브라우저 360x740·1440x900 무오류 검증 통과
+  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
+  code_path: tests/slide1-photo-cover-and-oneclick-prep.test.mjs
+  evidence_path: docs/AGENT_OS_ADOPTION.md
+
+- id: TC-09
+  title: SQLite lifecycle_budgets 화폐 INTEGER 밀리원 무중단 마이그레이션(up→seed→down→up) 및 busy_timeout=5000 검증
+  reqs: [REQ-11]
+  env: local
+  kind: migration_rollback
+  negative_case: true
+  baseline_expected: 구 REAL DB 자동 백필 무손실, up→seed→down→up 왕복 후 행 수·밀리원 합계 손실 0건, busy_timeout=5000 설정 확인
+  expected: 구 REAL DB 자동 백필 무손실, up→seed→down→up 왕복 후 행 수·밀리원 합계 손실 0건, busy_timeout=5000 설정 확인
+  result: not_run
+
+- id: TC-10
+  title: 무-I/O 생존(/healthz) vs DB 준비(/readyz) 프로브 분리 및 trace_id 비밀값 마스킹 구조화 로그 검증
+  reqs: [REQ-12]
+  env: local
+  kind: security_negative
+  negative_case: true
+  baseline_expected: 저장소 미초기화·손상 시에도 /healthz는 DB 호출 0건으로 200 반환, /readyz는 503 반환, 로그 내 토큰·쿠키·시크릿 노출 0건
+  expected: 저장소 미초기화·손상 시에도 /healthz는 DB 호출 0건으로 200 반환, /readyz는 503 반환, 로그 내 토큰·쿠키·시크릿 노출 0건
+  result: not_run
+
+- id: TC-11
+  title: 정적 /showcase 외부 무료 호스팅 또는 컨테이너 배포 직후 60초 운영 스모크 검증
+  reqs: [REQ-07, REQ-12]
+  env: live
+  kind: smoke_post_deploy
+  negative_case: true
+  baseline_expected: 배포된 공개 엔드포인트에서 /healthz(또는 정적 진입)·/readyz·닫힌 9필드 카드 조회 및 OG 이미지 응답 60초 내 200 확인
+  expected: 배포된 공개 엔드포인트에서 /healthz(또는 정적 진입)·/readyz·닫힌 9필드 카드 조회 및 OG 이미지 응답 60초 내 200 확인
+  result: not_run
