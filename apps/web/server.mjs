@@ -32,6 +32,25 @@ import {
   resolveTraceId
 } from '../../packages/core/src/observability-service.mjs';
 
+function normalizeServerPublicShowcaseUrl(rawUrl) {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed || trimmed.includes('\\') || trimmed.includes('@') || trimmed.includes('?') || trimmed.includes('#') || /\s/.test(trimmed)) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '') {
+    return null;
+  }
+  let cleanPath = parsed.pathname.replace(/\/+$/, '');
+  if (cleanPath.endsWith('/showcase')) cleanPath = cleanPath.slice(0, -'/showcase'.length);
+  return `${parsed.origin}${cleanPath}`;
+}
+
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(currentDir, '../..');
 const contentTypes = {
@@ -57,7 +76,8 @@ const OPERATOR_STATIC_ALLOWLIST = new Set([
   '/apps/web/index.html',
   '/apps/web/styles.css',
   '/apps/web/app.js',
-  '/apps/web/scout-batch-parser.js'
+  '/apps/web/scout-batch-parser.js',
+  '/apps/web/studio-inbox-helpers.js'
 ]);
 
 const CONTENT_SECURITY_POLICY = [
@@ -292,12 +312,14 @@ export function createThreadScoutServer({
   rotationExpiresAt = process.env.THREADSCOUT_SECRET_ROTATION_EXPIRES_AT || '',
   emergencyRevokePrevious = process.env.THREADSCOUT_EMERGENCY_REVOKE_PREVIOUS,
   trustProxy = parseBoolEnv(process.env.THREADSCOUT_TRUST_PROXY),
+  publicShowcaseUrl = process.env.THREADSCOUT_PUBLIC_SHOWCASE_URL || process.env.THREADSCOUT_PUBLIC_ORIGIN || '',
   nodeEnv = process.env.NODE_ENV || 'development',
   clock,
   storeOptions = {},
   logger = null
 } = {}) {
   const serverStartedAtMs = Date.now();
+  const validatedPublicShowcaseBaseUrl = normalizeServerPublicShowcaseUrl(publicShowcaseUrl);
   const initialSecretCandidates = [operatorToken, operatorTokenPrevious, sessionSecret, sessionSecretPrevious]
     .map((v) => String(v ?? '').trim());
   const cumulativeRuntimeSecretValues = new Set(
@@ -802,6 +824,7 @@ export function createThreadScoutServer({
         if (!safe.ok) throw new Error(`Unsafe read model: ${safe.leaks.join(', ')}`);
         return json(res, 200, {
           ...today,
+          publicShowcaseBaseUrl: validatedPublicShowcaseBaseUrl,
           authRequired: auth.config.authRequired,
           surfaceMode: auth.config.surfaceMode
         }, {}, method);
@@ -834,6 +857,7 @@ export function createThreadScoutServer({
           ...response,
           today: {
             ...response.today,
+            publicShowcaseBaseUrl: validatedPublicShowcaseBaseUrl,
             authRequired: auth.config.authRequired,
             surfaceMode: auth.config.surfaceMode
           }

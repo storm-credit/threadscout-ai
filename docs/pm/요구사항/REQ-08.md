@@ -8,8 +8,8 @@ clarifications: []
 decided_by: "오너"
 decided_at: "2026-12-13"
 design: ["A01", "A03", "A20", "A21", "A30", "A40", "A41", "A50", "A70", "A81"]
-tests: ["TC-08"]
-test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa"
+tests: ["TC-08", "TC-14"]
+test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa, cb064532b149dae3be2a2f3e56b57bbd6c05d4c6"
 open_issue: "없음"
 changes: []
 generated_by: pm-render
@@ -32,6 +32,7 @@ generated_by: pm-render
 
 - 확정 권한자·일시: `오너` · `2026-12-13`
 - [D-04](../A63.md) 권리 검증(owned/licensed) 로컬 사진 전용 1080x1350 Slide-1 커버 합성기 및 사람 승인 직전 정지 원클릭 prepare_for_approval 채택(Slice M) — 상태 `accepted` · 근거 `decision` (`docs/DECISION_LOG.md (2026-12-13 Slice M 결정)`)
+- [D-09](../A63.md) 오퍼레이터 스튜디오 상단 4버튼 클릭 필터·비예시 후보 시 예시/거절 기본 숨김·영문 헤더 한국어 정리 및 3단계 Threads Web-Intent 원클릭 발행 컴포저 채택(Slice R) — 상태 `accepted` · 근거 `decision` (`docs/DECISION_LOG.md (2026-12-22 Slice R 스튜디오 필터 및 쓰레드 원클릭 컴포저 결정)`)
 
 ## 4. 설계
 
@@ -63,6 +64,7 @@ generated_by: pm-render
 ## 6. 시험
 
 - [TC-08](../A30.md) 360x740·1440x900 스튜디오 UI, 로컬 1080x1350 Slide-1 실사진 커버 권리 차단 및 원클릭 prepare_for_approval E2E 검증 — 결과 `pass` · `@a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa` · 시험코드 [tests/slide1-photo-cover-and-oneclick-prep.test.mjs](../../../tests/slide1-photo-cover-and-oneclick-prep.test.mjs) · 증빙 [docs/AGENT_OS_ADOPTION.md](../../../docs/AGENT_OS_ADOPTION.md)
+- [TC-14](../A30.md) 오퍼레이터 스튜디오 상단 4버튼 클릭 필터·비예시 후보 시 예시/거절 기본 숨김·오프셋 0 [광고] 검증 Threads Web-Intent 원클릭 컴포저 및 3종 표면 격리 검증 — 결과 `pass` · `@cb064532b149dae3be2a2f3e56b57bbd6c05d4c6` · 시험코드 [tests/studio-ux-and-threads-publish.test.mjs](../../../tests/studio-ux-and-threads-publish.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 
 ## 7. 운영 전 미결
 

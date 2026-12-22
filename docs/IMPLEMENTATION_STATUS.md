@@ -6,148 +6,20 @@
 - **Harness Design v1: COMPLETE** — `HARNESS_BLUEPRINT`, `HARNESS_ACCEPTANCE_MATRIX`, gap analysis, and coding entry rules define the executable-specification approach.
 - Live-account/policy/deployment items remain capability-gated; design completion does not mean production activation.
 
-## Existing prototype / regression assets
+## Archived early milestones (PRs #11–#23, verbatim archive split)
 
-Before Master Design v1, the repository implemented Phase 1 through Phase 2F: mobile prototype, fixed six-agent orchestra, practical-novel niche simulation, replay runtime/budgets/receipts/tool broker, versioned evidence store, fixture research, and disabled live-source readiness contracts.
-
-Those assets remain regression evidence unless a later Master-Design slice explicitly promotes/adapts them.
-
-## Coding Spike 0 — IMPLEMENTED AND VERIFIED
-
-Spike 0 proved the no-network Master Harness Contract Spine:
-
-`owner-supplied fixture → Orchestrator → Scout skipped by approved exception → Verifier → Strategist(4) → Writer(4) → Guardian → bound human decision → material mutation → stale/CAS rejection`
-
-It implements F01/F02/F04/F11/F12/F13/F15/F20/F21 and the required Spike 0 acceptance set. It also corrected replay-runtime preflight rejection receipts so budget/attempt failures are auditable. This answered the migration question: the existing runtime can be adapted to Master Design authority/revision semantics without a rewrite.
-
-## Manual-product C vertical slice — MERGED AND VERIFIED
-
-PR #12 merged the first user-facing application slice to `main`:
-
-`manual product input → Opportunity Inbox → owner-supplied evidence verification → four strategies → four drafts → Guardian → owner approve/hold/reject`
-
-Implemented boundaries:
-
-- `GET /api/today` exposes a bounded server read model.
-- `POST /api/commands` accepts explicit commands with request IDs and expected revisions.
-- browser `localStorage`/`sessionStorage` is not application authority.
-- duplicate request IDs are idempotent; stale revisions return HTTP 409 with the current server state.
-- material evidence/draft changes invalidate earlier approval.
-- specialist commands map only to Verifier / Strategist / Writer / Guardian and route through the explicit Orchestrator service.
-- the fixed six-agent registry was preserved at C-slice merge (later right-sized in `Slice O` to an elastic boundary-governed `1` deterministic controller + `4` specialists); deterministic local specialist adapters do not pretend to be live model/provider calls.
-- the Opportunity Inbox separates opportunity score from evidence readiness, risk, exact-product state, media-rights state and blocker state.
-- Queue and Performance now expose local single-root-post scheduling/manual-publish confirmation (`S07`) and guardrailed deterministic ROI + weekly learning (`S08`, `AT-12`) without claiming live external API automation (`externalPublishingEnabled: false`).
-
-PR #12 merged as `644d3d202f35b4f50d4ac0654d12918231e182ae`; its post-merge main CI succeeded. `docs/implementation/C_VERTICAL_SLICE_ACCEPTANCE.md` records the bounded application proof and limitations.
-
-## Local persistence lock hardening — MERGED AND VERIFIED
-
-PR #13 hardened the C-slice atomic JSON bridge for independent same-host writers without introducing a database or live service.
-
-The application now serializes the full local mutation critical section:
-
-`exclusive local lock → read state → idempotency/CAS checks → apply command → atomic persist → owner-checked release`
-
-Implemented safety behavior:
-
-- exclusive local-filesystem lock creation using Node standard-library file primitives
-- bounded retry and fail-closed `storage_lock_timeout` / HTTP 503
-- conservative stale abandoned-lock recovery
-- unique lock-owner token so an old holder cannot delete a successor lock
-- independent store instances preserve both concurrent writes
-- duplicate `requestId` remains single-apply across independent stores
-- API storage-lock failure returns an Orchestrator failure receipt and leaves state unchanged
-- capability metadata explicitly reports `single_host_local_filesystem`; the implementation does not claim network-filesystem or distributed locking
-
-PR #13 merged to `main` as `97fc8c7b340728dcc13756366f86fba3a4b099ce`. Post-merge main CI Run #170 completed successfully. `docs/implementation/PERSISTENCE_LOCK_HARDENING_PLAN.md`, `PERSISTENCE_LOCK_HARDENING_REFERENCE_REVIEW.md`, and `PERSISTENCE_LOCK_HARDENING_ACCEPTANCE.md` record the decision, proof and limitations.
-
-## Candidate dedupe guardrail — IMPLEMENTED AND FINAL-PR VERIFIED ON PR #14
-
-PR #14 adds a deterministic duplicate/near-duplicate portfolio guardrail over the persisted manual-candidate history without changing Verifier's product-truth authority.
-
-### Exact duplicate
-
-Automatic suppression requires complete normalized **brand + model + variant** equality against an active non-synthetic candidate. Source/seller URL and display-name equality are deliberately not exact identity keys.
-
-- exact duplicate at ingestion does not create a second candidate
-- if later Verifier identity edits make an existing record exact-duplicate, that record becomes `suppressed_duplicate` so its audit/history remains persisted
-- exact suppression remains request-id idempotent and survives server reload
-
-### Possible duplicate
-
-Conservative normalized-name/token similarity may create `possible_duplicate` only when there is no known brand/model/variant contradiction.
-
-- fuzzy/name similarity never manufactures `exact` product identity
-- possible duplicates enter `duplicate_review`
-- specialist work and ordinary hold/reject/approval decisions are blocked until explicit owner resolution
-- `distinct` resumes normal verification; `duplicate` suppresses the record from the primary inbox while preserving server audit/state
-- `distinct` is bound to the candidate identity signature so unchanged identity is not repeatedly reopened; identity changes are reassessed
-- stale duplicate-resolution revisions fail through the existing HTTP 409 CAS boundary
-
-### Portfolio / mobile UI
-
-Pending duplicate reviews are priority-included in the bounded five-card Opportunity Inbox before score-based remainder selection. This prevents a low-score correctness task from becoming unreachable and keeps opportunity score from acting as the only inclusion authority.
-
-The mobile workspace exposes matched candidate identity, similarity rationale, `서로 다른 제품`, and `중복으로 억제` actions. Evidence/content/approval controls are disabled while duplicate review is pending.
-
-### Automated proof
-
-Final PR-head GitHub Actions Run #182 (`31900089520`) on head `2ecb8811f96cdc35e070b6bbc31f591a728e86d9` completed successfully with **102 tests / 102 pass / 0 fail** plus `npm run orchestra:demo` success.
-
-The suite covers exact suppression, source-URL mutation boundaries, known model/variant conflicts, possible duplicate review, specialist/human-decision bypass prevention, explicit resolution, identity-bound rechecks, post-verification suppression/reopening, portfolio priority inclusion, stale CAS, reload/idempotency, mobile controls, persistence locking, C-slice/Spike 0 regressions, fixture research and disabled live-source readiness.
-
-`docs/implementation/CANDIDATE_DEDUPE_GUARDRAIL_PLAN.md`, `CANDIDATE_DEDUPE_REFERENCE_REVIEW.md`, and `CANDIDATE_DEDUPE_ACCEPTANCE.md` record four options, implementation self-review findings, source/reference boundaries, acceptance proof and limitations.
-
-PR-head verification is complete. **PR #14 merged to `main` as `badb5ac`** — this paragraph previously still said merge and post-merge CI remained required, which was stale.
-
-## AT-14 owner suppression — MERGED, BROWSER-VERIFIED, COMPLETE
-
-Branch `feat/at14-user-suppression`, based on `1a104ee` (head of open PR #16) rather than `main`, because
-`origin/main` carries no first-screen selection code at all — the ranking stage the approved pipeline puts
-suppression in front of exists only on that branch.
-
-Owner suppression is a deterministic faceted rule set: `{ axis, value, reason, createdAt, expiresAt }` over
-the four axes `DAILY_OPERATING_MODEL.md` lists, matched by normalized equality. The rule set is **unordered
-and any-match-wins** — no rule depends on its position — and suppression is a hard exclusion above the review
-floor rather than a score deduction, because AT-14's "honor until the user reverses it" is a guarantee and a
-deduction is outweighable.
-
-Implemented boundaries:
-
-- suppression is applied before ranking, per the approved pipeline, and carries its own `owner_suppressed`
-  exclusion reason
-- the reason is required, persisted, and inspectable per rule
-- `복원` exempts that candidate and leaves the rule standing; removing the rule is a separate command
-- user suppression never reuses the `suppressed_duplicate` state; a test asserts the two remain
-  distinguishable on the same candidate, and `candidate-dedupe*.mjs` is untouched
-- suppressing a candidate does not resolve or discard a pending duplicate review
-- an expired rule stops suppressing on read, with no write in between
-- suppression commands route `orchestrator → human_approval → orchestrator`; no specialist, no seventh agent
-- stale revisions fail through the existing HTTP 409 CAS boundary; request ids stay idempotent; state
-  survives reload and independent store instances
-
-Automated proof: **145 tests / 145 pass / 0 fail** plus `npm run orchestra:demo` success, with 22 new tests.
-A live HTTP run against a started server returned `candidate_suppressed` with the human-route receipt.
-
-`docs/implementation/USER_SUPPRESSION_PLAN.md` (contract and four options),
-`USER_SUPPRESSION_REFERENCE_REVIEW.md` (§16 gate), and `USER_SUPPRESSION_ACCEPTANCE.md` (proof, two
-deviations, eight recorded findings, and the discharged completion gates) carry the detail.
-
-**Complete, merged 2026-08-29 as `484956e` (PR #17).** `CLAUDE.md` §18 browser verification was
-performed and passed 15/15: a real browser at 360x740 (DPR 3, touch on), every control driven by real
-mouse input dispatched only after the click point was confirmed to hit-test to the control, covering
-the suppress dialog, both reason rejections, a blocked axis failing closed, `복원`, `상세 보기`, the
-dialog's two dismiss controls, reload persistence confirmed on disk, and four separate no-horizontal-
-scroll measurements. PR-head CI and post-merge `main` CI (`33240991809`) both passed.
-
-Three follow-ups came out of that run and are **open against the project, not against this slice**:
-server error strings surface to the owner in English (§4.7, pre-existing and repo-wide), the
-all-suppressed empty-state line sits 39px below the mobile fold (§4.8), and
-`tests/persistence-lock.test.mjs` is load-flaky on Windows while green on CI (§4.6).
+Moved verbatim (zero lines dropped or summarized) to [docs/archive/IMPLEMENTATION_STATUS_ARCHIVE.md](archive/IMPLEMENTATION_STATUS_ARCHIVE.md):
+- `Existing prototype / regression assets` (Phase 1–2F regression assets)
+- `Coding Spike 0 — IMPLEMENTED AND VERIFIED` (`F01..F21` Master Harness Contract Spine)
+- `Manual-product C vertical slice — MERGED AND VERIFIED` (PR #12 `644d3d2`)
+- `Local persistence lock hardening — MERGED AND VERIFIED` (PR #13 `97fc8c7`)
+- `Candidate dedupe guardrail — IMPLEMENTED AND FINAL-PR VERIFIED ON PR #14` (PR #14 `badb5ac`)
+- `AT-14 owner suppression — MERGED, BROWSER-VERIFIED, COMPLETE` (PR #17 `484956e`)
+- `Post-AT-14 maintenance fixes on main (PRs #19–#23)` (`67082fe`, `b923a9f`, `58a4840`, `7689e26`, `4ae6afb`)
 
 ## Current precise status
 
-**DESIGN COMPLETE / HARNESS DESIGN COMPLETE / SPIKE 0 VERIFIED / MANUAL-PRODUCT C VERTICAL SLICE MERGED / LOCAL SAME-HOST PERSISTENCE SERIALIZATION MERGED / MANUAL-CANDIDATE DEDUPE GUARDRAIL MERGED / AT-14 OWNER SUPPRESSION BROWSER-VERIFIED AND MERGED / OPTION B SQLITE WAL + HYBRID STUDIO UI + PUBLIC VERIFIED SHOWCASE (`AT-45..48`, `F25..28`) MERGED (`19cb31a`, PR #26) / LIVE PREFLIGHT & SINGLE-ROOT-POST PUBLISHER STATE MACHINE MERGED (`b44bcaa`, PR #27) / LOCAL SCHEDULE QUEUE (`S07`) + GUARDRAILED ANALYTICS & ROI (`S08`, `AT-12`) + PROVENANCE (`AT-13`) MERGED (`c797e46`, PR #28) / ISSUE & PUBLIC-FIGURE TWO-AXIS GOVERNANCE (`G0–G4` × `R0–R5`, `AT-03/27/30/37`) + DISCOVERY-VS-PUBLICATION MEDIA RIGHTS FUNNEL (`AT-05/26/31`) + CALIBRATED REPO GOVERNANCE & `Floor Guard` (`AT-39`) MERGED (`0876726`, PR #29) / OPERATOR AUTH BOUNDARY + READ-ONLY PUBLIC `/showcase` SURFACE ISOLATION & ZERO-COST DEPLOYMENT ARTIFACTS MERGED (`59012d5`, PR #30) / COMMERCIAL FUNNEL, MONOTONIC `#NNN` RESERVATION, RAW-STOREFRONT GUARD & `/showcase` INTEGRITY MERGED (`4148604`, PR #31) / NOVELIST KOREAN ANTI-AI COPY ENGINE (`polite`/`plain`) + PROPORTIONAL SHOWCASE EXPIRY & SNAPSHOT RE-CONFIRMATION MERGED (`fb6dfdd`, PR #32) / DYNAMIC `/showcase` OPEN GRAPH PREVIEW & `1080×1350` SLIDE-2 INSPECTION CARD PNG EXPORTER MERGED (`2b4e330`, PR #33) / OPERATOR `6+` ARCHIVE REACHABILITY, FAIL-CLOSED `reset_demo` GUARD & SHA-256 STATE BACKUP/RESTORE MERGED (`67ebc09`, PR #34) / ZERO-COST STATIC `/showcase` `.zip` EXPORTER & `MAOS 0.2.3` GOVERNANCE MERGED (`26b1e28`, PR #35) / `storm-credit/novel-writing-skills` KOREAN COPY ENGINE OVERHAUL & 16-RULE CALIBRATED `Guardian` GATE MERGED (`dfca21d`, PR #36) / CLIENT-SIDE `1080×1350` SLIDE-1 REAL-PHOTO HOOK COVER COMPOSER & 1-CLICK ORCHESTRATOR PREPARATION (`prepare_for_approval`) MERGED (`a212526`, PR #37) / `pm-core v0.8` ONBOARDING (`.pm/` + `docs/pm/`) + DBA EXACT-INTEGER MICRO-KRW BUDGET LEDGER (`busy_timeout=5000` & `up->down->up` ROLLBACK) + SRE `/healthz` vs `/readyz` PROBE SPLIT & REDACTED `x-trace-id` STRUCTURED LOGGING (`Slice N`, PR #38 `1d3238d`) MERGED / ELASTIC BOUNDARY-GOVERNED ORCHESTRA (`1` DETERMINISTIC CONTROLLER + `4` SPECIALISTS, `18` BROKER TOOLS, UNIFIED `1,200 micro-KRW/char`, `run_scout_intake`, PR #39 `d763e56`) MERGED / WEB STUDIO `Scout` 6-SIGNAL BATCH INTAKE UI (`scout-batch-parser.js`) & `.gitattributes` LF NORMALIZATION (`Slice P`, PR #40 `fae4c88`) MERGED / ZERO-DOWNTIME DUAL-KEY SECRET ROTATION (`[active, previous]`, `<= 7d` OVERLAP & S1 `0s` REVOKE) + ZERO-DEP `package-lock.json` v3 & SHA-256 CI `gitleaks` SUPPLY-CHAIN GATE (`Slice Q`) IMPLEMENTED & VERIFIED / LIVE EXTERNAL APIS OFF.**
+**DESIGN COMPLETE / HARNESS DESIGN COMPLETE / SPIKE 0 VERIFIED / MANUAL-PRODUCT C VERTICAL SLICE MERGED / LOCAL SAME-HOST PERSISTENCE SERIALIZATION MERGED / MANUAL-CANDIDATE DEDUPE GUARDRAIL MERGED / AT-14 OWNER SUPPRESSION BROWSER-VERIFIED AND MERGED / OPTION B SQLITE WAL + HYBRID STUDIO UI + PUBLIC VERIFIED SHOWCASE (`AT-45..48`, `F25..28`) MERGED (`19cb31a`, PR #26) / LIVE PREFLIGHT & SINGLE-ROOT-POST PUBLISHER STATE MACHINE MERGED (`b44bcaa`, PR #27) / LOCAL SCHEDULE QUEUE (`S07`) + GUARDRAILED ANALYTICS & ROI (`S08`, `AT-12`) + PROVENANCE (`AT-13`) MERGED (`c797e46`, PR #28) / ISSUE & PUBLIC-FIGURE TWO-AXIS GOVERNANCE (`G0–G4` × `R0–R5`, `AT-03/27/30/37`) + DISCOVERY-VS-PUBLICATION MEDIA RIGHTS FUNNEL (`AT-05/26/31`) + CALIBRATED REPO GOVERNANCE & `Floor Guard` (`AT-39`) MERGED (`0876726`, PR #29) / OPERATOR AUTH BOUNDARY + READ-ONLY PUBLIC `/showcase` SURFACE ISOLATION & ZERO-COST DEPLOYMENT ARTIFACTS MERGED (`59012d5`, PR #30) / COMMERCIAL FUNNEL, MONOTONIC `#NNN` RESERVATION, RAW-STOREFRONT GUARD & `/showcase` INTEGRITY MERGED (`4148604`, PR #31) / NOVELIST KOREAN ANTI-AI COPY ENGINE (`polite`/`plain`) + PROPORTIONAL SHOWCASE EXPIRY & SNAPSHOT RE-CONFIRMATION MERGED (`fb6dfdd`, PR #32) / DYNAMIC `/showcase` OPEN GRAPH PREVIEW & `1080×1350` SLIDE-2 INSPECTION CARD PNG EXPORTER MERGED (`2b4e330`, PR #33) / OPERATOR `6+` ARCHIVE REACHABILITY, FAIL-CLOSED `reset_demo` GUARD & SHA-256 STATE BACKUP/RESTORE MERGED (`67ebc09`, PR #34) / ZERO-COST STATIC `/showcase` `.zip` EXPORTER & `MAOS 0.2.3` GOVERNANCE MERGED (`26b1e28`, PR #35) / `storm-credit/novel-writing-skills` KOREAN COPY ENGINE OVERHAUL & 16-RULE CALIBRATED `Guardian` GATE MERGED (`dfca21d`, PR #36) / CLIENT-SIDE `1080×1350` SLIDE-1 REAL-PHOTO HOOK COVER COMPOSER & 1-CLICK ORCHESTRATOR PREPARATION (`prepare_for_approval`) MERGED (`a212526`, PR #37) / `pm-core v0.8` ONBOARDING (`.pm/` + `docs/pm/`) + DBA EXACT-INTEGER MICRO-KRW BUDGET LEDGER (`busy_timeout=5000` & `up->down->up` ROLLBACK) + SRE `/healthz` vs `/readyz` PROBE SPLIT & REDACTED `x-trace-id` STRUCTURED LOGGING (`Slice N`, PR #38 `1d3238d`) MERGED / ELASTIC BOUNDARY-GOVERNED ORCHESTRA (`1` DETERMINISTIC CONTROLLER + `4` SPECIALISTS, `18` BROKER TOOLS, UNIFIED `1,200 micro-KRW/char`, `run_scout_intake`, PR #39 `d763e56`) MERGED / WEB STUDIO `Scout` 6-SIGNAL BATCH INTAKE UI (`scout-batch-parser.js`) & `.gitattributes` LF NORMALIZATION (`Slice P`, PR #40 `fae4c88`) MERGED / ZERO-DOWNTIME DUAL-KEY SECRET ROTATION (`[active, previous]`, `<= 7d` OVERLAP & S1 `0s` REVOKE) + ZERO-DEP `package-lock.json` v3 & SHA-256 CI `gitleaks` SUPPLY-CHAIN GATE (`Slice Q`, PR #41 `4026115`) MERGED / STATIC `/showcase` PUBLIC DEPLOYMENT (`https://storm-credit.github.io/pick-showcase/showcase/`, `TC-11` PASS) + OPERATOR STUDIO CLICKABLE METRIC FILTERS, DEMO/REJECTED CLUTTER AUTO-HIDE & 1-CLICK THREADS WEB-INTENT COMPOSER (`Slice R`, `D-09`, `TC-14`) IMPLEMENTED & VERIFIED / LIVE EXTERNAL APIS OFF.**
 
 This status intentionally does **not** claim external live-API readiness. Default persistence is now Node 24 built-in `node:sqlite` (`DatabaseSync` WAL + `STRICT` + Hangul NFD Jamo `FTS5(trigram)` + dedicated `readOnly` `/api/showcase` handle, with `THREADSCOUT_STORAGE_MODE=json` fallback preserved). External live Threads/Coupang/Naver network calls remain disabled (`ready: false`, `externalPublishingEnabled: false`).
 
@@ -166,14 +38,6 @@ Still intentionally disabled:
 - autonomous live analytics ingestion (deterministic local `OutcomeSnapshot` + `estimateNetYieldKrw` ROI + `AT-12` guardrailed `learning_summary` `S08` are implemented offline; no live Threads/affiliate network polling)
 
 No credential, external npm framework dependency, live model provider call, live-network enablement, unjustified specialist agent lacking an `agent-vs-skill.md` boundary, or automated external publication path is introduced.
-
-## Post-AT-14 maintenance fixes on `main` (PRs #19–#23)
-
-- **PR #19 (`67082fe`):** closed AT-14 completion gates in status documentation.
-- **PR #20 (`b923a9f`):** unified the empty-day string (`오늘 추천 없음`) across `docs/spec/` and added the cross-spec agreement test in `tests/contract-depth.test.mjs`.
-- **PR #21 (`58a4840`):** isolated persistence-lock test setup from its own lock-timeout budget on Windows.
-- **PR #22 (`7689e26`) & MAOS `0.2.1` sync (`2026-11-27`):** upgraded `CLAUDE.md` §21 to canonical MAOS `0.2.1`, compacted `CLAUDE.md` under the `<= 200`-line root cap, and recorded the §11 Exercised ledger in `docs/AGENT_OS_ADOPTION.md`.
-- **PR #23 (`4ae6afb`):** translated user-facing server validation errors to Korean while preserving structured field diagnostics (resolving the §4.7 follow-up from AT-14 browser verification).
 
 ## Option B Commercial Showcase, SQLite WAL & Hybrid Editorial Studio (`2026-11-27`, IMPLEMENTED & VERIFIED)
 
@@ -195,7 +59,8 @@ On `2026-11-27`, after comparing four commercial options and four UI/UX + DBA op
 - **`pm-core v0.8` Onboarding & DBA/SRE Production Hardening (`Slice N` — `.pm/*`, `docs/pm/*`, `packages/core/src/observability-service.mjs`, `packages/database/src/sqlite-store.mjs`, `packages/orchestra/src/model-runtime.mjs`, `apps/web/application-state.mjs`, `packages/core/src/state-backup-service.mjs`, `apps/web/server.mjs`, `Dockerfile`, `tests/dba-sre-production-hardening.test.mjs`):** Onboarded ThreadScout AI (`hybrid` + `internal`, `data_tier: internal`, `value_mode: commercial`, `obsidian_hubs: true`, `REQ-01..12`) to deterministic `pm-core v0.8` in an isolated zero-runtime-diff commit (`0668c2e`), then closed both surfaced production gaps: migrated SQLite `lifecycle_budgets` from `REAL` (`cost_krw`, `max_cost_krw`) to exact integer `micro-KRW` (`cost_micro_krw INTEGER`, `max_cost_micro_krw INTEGER`, `currency_code TEXT = 'KRW'`, `1 KRW = 1,000,000 micro-KRW`) with automatic lossless legacy `REAL` upgrade, `up -> seed -> down -> up` rollback reconciliation (`TC-09`), exact integer budget accumulation across `model-runtime.mjs`/`application-state.mjs`/`state-backup-service.mjs`, and `PRAGMA busy_timeout = 5000;` across RW + RO handles; separated zero-I/O process liveness (`GET/HEAD /healthz` + `Dockerfile` `HEALTHCHECK`) from config/store-verifying readiness (`GET/HEAD /readyz`, preserving `/api/health` parity and zero disk writes on `public_showcase`) with transient init-failure recovery; and added W3C/RFC-9110-validated `x-trace-id` correlation plus secret/token/cookie/PII-redacted (`[REDACTED]`) structured JSON telemetry (`TC-10`, verified via `pm validate` `0` errors, `npm run verify` + live HTTP smoke, and `maos-critic` Round 15 Round 2 `PASS_WITH_RISKS` with `0` blockers, PR #38).
 - **Orchestra Boundary Right-Sizing & Web/Orchestra Unification (`Slice O` — `CLAUDE.md` §7, `packages/orchestra/src/*`, `apps/web/{manual-orchestrator,application-state,candidate-dedupe-store,server}.mjs`, `packages/core/src/{provenance-lineage,state-backup-service}.mjs`, `packages/database/src/sqlite-store.mjs`, `scripts/check-governance-and-floor.mjs`, `tests/orchestra-boundary-rightsizing.test.mjs`):** Repealed the legacy `FIXED_AGENT_COUNT = 6` hardcoding in favor of elastic MAOS `agent-vs-skill.md` boundary governance (`<= 5` tools per node + mandatory `boundaryBasis`); reclassified `orchestrator` as a deterministic hub router (`modelChoices: 0`, `0` fake LLM calls); merged viewpoint-only `strategist` + `writer` into a single `writer` specialist (`4` tools, unified `angles[4]` + `drafts[4]` `draft_bundle`, cutting `prepare_for_approval` specialist calls from `4 -> 3` while keeping `request_strategies`/`request_drafts` backward-compatible); registered 16-rule decidable checks as `guardian_gate` in `DETERMINISTIC_SERVICES`; wired all 18 specialist tool handlers into `ToolBroker` (`createOrchestraToolHandlers`); unified budget accounting at `1,200 micro-KRW/char` (`DEFAULT_MICRO_KRW_PER_CHAR`); added `run_scout_intake` batch 6-signal triage to Web Studio; and preserved legacy `fixedAgentCount: 6` + unconstrained `>= 2` elastic backup restore compatibility (`CHG-01`, `D-06`, `maos-critic` Round 16 Round 2 `PASS_WITH_RISKS` with `0` blockers, merged as PR #39 `d763e56`).
 - **Web Studio `Scout` Batch Intake UI & `.gitattributes` LF Normalization (`Slice P` — `.gitattributes`, `apps/web/scout-batch-parser.js`, `apps/web/{server.mjs,index.html,styles.css,app.js}`, `tests/scout-batch-intake-ui.test.mjs`):** Added `.gitattributes` (`* text=auto eol=lf`) eliminating Windows `core.autocrlf` SHA-256 drift on `.pm/**` & `docs/pm/**`; exposed `run_scout_intake` in Web Studio via a segmented 2-tab `#candidate-dialog` (`#capture-tab-manual` ⇄ `#capture-tab-scout`, `0px` extra header height above `360×740` mobile fold, `9.29% <= 30%` modal dead space), visual 6-signal gate strip, pure fail-closed `parseScoutBatchInput` (`|`-delimited lines + strict JSON blocking `__proto__`/`constructor`/`prototype` & stripping privilege flags, operator-only static allowlist `403` on `public_showcase`), 3-bucket triage scoreboard (`선별 등록` / `중복 억제` / `기준 미달 탈락`), `'Scout 발굴 후보'` card/workspace provenance badges, and 1-tap `첫 선별 후보 바로 검수하기 -> 원클릭 검수 준비 -> #001 승인` verified live in `browser` at `360×740` & `1440×900` (`D-07`, `TC-12`, merged as PR #40 `fae4c88`).
-- **Zero-Downtime Dual-Key Operator Secret Rotation & Supply-Chain Gate (`Slice Q` — `package-lock.json`, `.gitleaksignore`, `.github/workflows/ci.yml`, `apps/web/{operator-auth,server,application-state}.mjs`, `packages/core/src/observability-service.mjs`, `scripts/check-governance-and-floor.mjs`, `tests/dual-key-rotation-and-supply-chain.test.mjs`):** Added constant-time `[active, previous]` rotation for `THREADSCOUT_OPERATOR_TOKEN` & `THREADSCOUT_SESSION_SECRET` (`active_key`-only cookie signing, `[sessionTtlSeconds, 7d]` bounded overlap / UTC `rotationExpiresAt`, non-lockout retired-cookie `Max-Age=0` clear vs `429` forged-cookie lockout, `0s` S1 `emergencyRevokePrevious` & fail-closed `rotateOperatorSecrets`, cumulative `[REDACTED]` scrubbing across current & retired values), pinned zero-dependency `package-lock.json` (`lockfileVersion: 3`) + `evaluateSupplyChainGovernance` (freezing 3 historical `.gitleaksignore` fingerprints), and added CI `npm ci`, `npm audit --audit-level=high`, and SHA-256-pinned `gitleaks v8.24.2` (`D-08`, `TC-13`, clearing `W-SEC-SUPPLY-CHAIN-MISSING`).
+- **Zero-Downtime Dual-Key Operator Secret Rotation & Supply-Chain Gate (`Slice Q` — `package-lock.json`, `.gitleaksignore`, `.github/workflows/ci.yml`, `apps/web/{operator-auth,server,application-state}.mjs`, `packages/core/src/observability-service.mjs`, `scripts/check-governance-and-floor.mjs`, `tests/dual-key-rotation-and-supply-chain.test.mjs`):** Added constant-time `[active, previous]` rotation for `THREADSCOUT_OPERATOR_TOKEN` & `THREADSCOUT_SESSION_SECRET` (`active_key`-only cookie signing, `[sessionTtlSeconds, 7d]` bounded overlap / UTC `rotationExpiresAt`, non-lockout retired-cookie `Max-Age=0` clear vs `429` forged-cookie lockout, `0s` S1 `emergencyRevokePrevious` & fail-closed `rotateOperatorSecrets`, cumulative `[REDACTED]` scrubbing across current & retired values), pinned zero-dependency `package-lock.json` (`lockfileVersion: 3`) + `evaluateSupplyChainGovernance` (freezing 3 historical `.gitleaksignore` fingerprints), and added CI `npm ci`, `npm audit --audit-level=high`, and SHA-256-pinned `gitleaks v8.24.2` (`D-08`, `TC-13`, clearing `W-SEC-SUPPLY-CHAIN-MISSING`, merged as PR #41 `4026115`).
+- **Live Static `/showcase` Deployment (`WBS T09`, `TC-11`) & Operator Studio Interactive Metric Filters, Demo/Rejected Clutter Auto-Hide & 1-Click Threads Web-Intent Composer (`Slice R` — `apps/web/studio-inbox-helpers.js`, `apps/web/{index.html,styles.css,app.js,server.mjs}`, `docs/archive/IMPLEMENTATION_STATUS_ARCHIVE.md`, `tests/studio-ux-and-threads-publish.test.mjs`):** Deployed 4 real Coupang Partners showcase cards (`#003`..`#006`) to `https://storm-credit.github.io/pick-showcase/showcase/` (`TC-11` live HTTPS smoke PASS); added pure operator-only `studio-inbox-helpers.js` (`403` on `public_showcase`, `200` on `local_dev`/`combined`), clickable 4-button top metric filter bar (`관찰` / `추천` / `근거 확인` / `사람 승인`, unified with `#state-filter` and bottom-nav `검증`, exposing `6th+` overflow approved items), automatic hiding of `synthetic: true` demo fixtures and `rejected` records when `>= 1` non-suppressed non-synthetic non-rejected candidate exists (with `예시·거절 N건 숨김 (펴기)` toggle and `selectFirstScreen`-parity `LANE_CONCENTRATION_CAP = 3` displaced viable slot promotion up to `<= 5` while keeping demo-only fresh stores unchanged), Korean Studio section headers, and a fail-closed Step-3 **쓰레드에 바로 올리기** live preview & 1-click official Meta Threads Web-Intent (`https://www.threads.net/intent/post?text=...`, `trimEnd()`-only `<= 500` chars & `/^\[광고\]/u` offset-`0` verified, `removeAttribute('href')` when unready) composer keeping `externalPublishingEnabled: false` and `singleRootPostNoReplyToId: true` (`D-09`, `TC-14`).
 
 ## Remaining explicit boundaries
 

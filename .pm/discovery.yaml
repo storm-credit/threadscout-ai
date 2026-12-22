@@ -303,3 +303,40 @@ brainstorms:
         cons: '무의존성 헌법을 깨고 1인 로컬·컨테이너 스튜디오에 불필요한 외부 네트워크 결합과 비용을 유발한다.'
         risk_or_cost: '외부 결합 및 유지비 증가.'
     reqs: [REQ-10, REQ-12]
+  - id: BS-06
+    topic: 오퍼레이터 스튜디오 상단 숫자 클릭 필터·예시/거절 자동 숨김 및 3단계 쓰레드 원클릭 발행 컴포저 UX (Slice R)
+    need_ref: N-TRIAGE
+    decision_ref: D-09
+    status: selected
+    selected: OPT-1
+    criteria:
+      - 상단 요약 숫자(관찰·추천·근거 확인·사람 승인)와 단계 필터·하단 검증 탭 간 단일 술어 동기화 및 6번째 이후 승인 카드 무손실 노출
+      - 비억제·비거절 비예시 후보 존재 시 예시(synthetic)·거절(rejected) 기본 숨김(레인 상한 3 보존 승격)과 초기 빈 스토어 회귀 시험 100% 호환성
+      - 별도 Meta 앱 심사·시크릿 없이 즉시 동작하는 쓰레드 글쓰기 창(Web Intent) 원클릭 발행 및 선행 공백 0자·오프셋 0 [광고] 문구 검증(미충족 시 href 제거 차단)
+      - 스튜디오 영문 섹션 헤더 한국어 전환·40px 이상 터치 타깃 및 360x740 모바일·데스크톱 분할 스튜디오 인체공학 준수
+    options:
+      - id: OPT-1
+        title: '오퍼레이터 전용 studio-inbox-helpers.js + 상단 4버튼 토글 필터 + 실상품 시 예시·거절 자동 숨김(펴기 토글) + 3단계 Threads Web-Intent 원클릭 발행 스테이지'
+        summary: '서버 toTodayReadModel 하위 호환을 유지한 채 UI 계층에서 실상품 존재 시 예시·거절을 기본 숨기고 상단 4개 숫자를 aria-pressed 필터 버튼으로 전환하며 3단계에 본문 미리보기와 threads.net/intent/post 원클릭 실행창을 제공한다.'
+        pros: '기존 27개 백엔드 회귀 시험과 REQ-09(externalPublishingEnabled=false, no reply_to_id)를 100% 지키면서 오너의 3대 불편을 즉시 해소한다.'
+        cons: 'public_showcase 표면 403 정적 격리와 모바일 360px 터치 타깃·여백 검증을 함께 수행해야 한다.'
+        risk_or_cost: '외부 비용 0원, 당일 실브라우저 및 독립 비평 검증 완결.'
+      - id: OPT-2
+        title: '서버 selectFirstScreen 및 초기 예시 픽스처 자체 삭제'
+        summary: 'createInitialApplicationState에서 예시 후보 2건을 영구 제거한다.'
+        pros: '클라이언트 토글 로직이 필요 없다.'
+        cons: '초기 설치 온보딩 예시가 사라지고 observed===3을 검증하는 기존 통합 시험들이 깨진다.'
+        risk_or_cost: '회귀 시험 파손 위험.'
+      - id: OPT-3
+        title: '서버 측 Meta Graph API 직접 호출 + 자동 첫 댓글(reply_to_id) 체인 발송'
+        summary: '백엔드에서 Threads REST API로 본문과 댓글을 연속 자동 게시한다.'
+        pros: '브라우저 확인 탭 클릭까지 생략된다.'
+        cons: 'Meta 앱 심사(threads_content_publish) 전에는 사용 자체가 불가능하고 CLAUDE.md §2/§5/§12 및 봉인된 REQ-09(reply_to_id 0건)를 위반한다.'
+        risk_or_cost: '헌법·게이트 위반 및 심사 대기 병목.'
+      - id: OPT-4
+        title: '비공식 브라우저 자동화(DOM 스크립팅)로 쓰레드 강제 입력'
+        summary: '헤드리스 브라우저로 threads.net 로그인 세션을 조작해 글을 올린다.'
+        pros: '공식 API 심사를 우회한다.'
+        cons: 'CLAUDE.md §12 비공식 자동화 금지 규칙과 플랫폼 약관을 정면 위반하며 봇 차단 위험이 크다.'
+        risk_or_cost: '계정 제재 및 헌법 위반.'
+    reqs: [REQ-01, REQ-06, REQ-08, REQ-09, REQ-10]

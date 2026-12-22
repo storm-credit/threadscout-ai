@@ -14,12 +14,12 @@
         <span class="brand-mark" aria-hidden="true">TS</span>
         <span>
           <strong>ThreadScout</strong>
-          <small>Opportunity Inbox · Editorial Desk</small>
+          <small>검증 상품 선별 · 쓰레드 발행</small>
         </span>
       </a>
       <div class="topbar-actions">
         <a class="showcase-link" href="/showcase" target="_blank" rel="noopener">공개 쇼케이스 <span id="showcase-count-badge">0</span> ↗</a>
-        <span class="capability-chip"><span class="status-dot" aria-hidden="true"></span>외부 자동 게시 꺼짐</span>
+        <span class="capability-chip"><span class="status-dot" aria-hidden="true"></span>수동 확인 발행 · 외부 자동 게시 꺼짐</span>
         <button id="operator-logout-btn" class="ghost-button compact" type="button" hidden>잠금</button>
         <button id="reset-demo" class="ghost-button compact" type="button">예시 초기화</button>
       </div>
@@ -29,8 +29,8 @@
       <section class="desk-bar" aria-labelledby="hero-title">
         <div class="desk-bar-main">
           <div class="desk-headline">
-            <p class="eyebrow">오늘 · 서버 권위(SQLite WAL) 상태</p>
-            <h1 id="hero-title">점수보다 근거를 먼저 보고 다음 행동 하나만 고르세요.</h1>
+            <p class="eyebrow">오늘의 상품 선별 · 쓰레드 발행 데스크</p>
+            <h1 id="hero-title">상품을 고르고 검증한 뒤 쓰레드 글쓰기 창으로 바로 올리세요.</h1>
           </div>
           <div class="desk-cta">
             <button id="open-add-candidate" class="primary-button" type="button">+ 제품 직접 추가</button>
@@ -39,11 +39,19 @@
         </div>
 
         <div class="desk-strip">
-          <div class="metrics" aria-label="오늘 운영 요약">
-            <article><span>관찰</span><strong id="metric-total">0</strong></article>
-            <article><span>추천</span><strong id="metric-ready">0</strong></article>
-            <article><span>근거 확인</span><strong id="metric-verification">0</strong></article>
-            <article><span>사람 승인</span><strong id="metric-approved">0</strong></article>
+          <div class="metrics" role="group" aria-label="오늘 운영 요약 필터">
+            <button type="button" class="metric-filter-btn active" id="metric-btn-all" data-metric-filter="all" aria-pressed="true">
+              <span>관찰</span><strong id="metric-total">0</strong>
+            </button>
+            <button type="button" class="metric-filter-btn" id="metric-btn-recommended" data-metric-filter="recommended" aria-pressed="false">
+              <span>추천</span><strong id="metric-ready">0</strong>
+            </button>
+            <button type="button" class="metric-filter-btn" id="metric-btn-verification" data-metric-filter="verification" aria-pressed="false">
+              <span>근거 확인</span><strong id="metric-verification">0</strong>
+            </button>
+            <button type="button" class="metric-filter-btn" id="metric-btn-approved" data-metric-filter="approved" aria-pressed="false">
+              <span>사람 승인</span><strong id="metric-approved">0</strong>
+            </button>
           </div>
           <details class="boundary-disclosure">
             <summary>
@@ -51,7 +59,7 @@
               <span>실연동 없이 사용자 제공 근거 또는 예시 데이터만 사용 · 외부 자동 게시 꺼짐</span>
               <span id="portfolio-mix-badge" class="status-pill" hidden></span>
             </summary>
-            <p>Threads·쿠팡·네이버 외부 자동 호출이나 자동 댓글 발송을 하지 않습니다. 서버가 리비전 충돌(CAS)과 법정 대가성 서두 고지(오프셋 0)를 검증합니다.</p>
+            <p>승인한 글은 쓰레드 글쓰기 창으로 바로 넘겨 직접 확인 후 게시합니다. 몰래 자동 댓글을 달거나 외부 사이트를 무단 수집하지 않으며, 첫 줄 공정위 광고 표시를 자동으로 점검합니다.</p>
           </details>
         </div>
       </section>
@@ -61,18 +69,23 @@
           <section id="inbox-view" class="view-panel" aria-labelledby="inbox-title">
             <div class="toolbar">
               <div>
-                <p class="section-kicker" id="view-kicker">Today</p>
-                <h2 id="inbox-title">오늘의 Opportunity Inbox</h2>
-                <p id="view-description" class="muted">최대 5개 후보만 보여주고, 기회 점수와 근거·위험 상태를 분리해 표시합니다.</p>
+                <p class="section-kicker" id="view-kicker">오늘 목록</p>
+                <h2 id="inbox-title">검토·발행할 상품 목록</h2>
+                <p id="view-description" class="muted">상단 숫자를 눌러 승인된 상품만 모아 보거나 단계별로 걸러 볼 수 있습니다.</p>
               </div>
-              <label class="filter-label"><span>세부 단계</span>
-                <select id="state-filter">
-                  <option value="all">전체 보기</option>
-                  <option value="verification">1. 근거 필요</option>
-                  <option value="content">2. 전략·초안</option>
-                  <option value="review">3. 검수·승인</option>
-                </select>
-              </label>
+              <div class="toolbar-controls">
+                <button id="toggle-demo-rejected" class="ghost-button compact clutter-toggle-btn" type="button" aria-pressed="false" hidden></button>
+                <label class="filter-label"><span>단계 필터</span>
+                  <select id="state-filter">
+                    <option value="all">전체 보기</option>
+                    <option value="recommended">오늘 추천 (최대 5건)</option>
+                    <option value="verification">1. 근거 확인 필요</option>
+                    <option value="content">2. 전략·초안 작성</option>
+                    <option value="review">3. 검수·승인 전체</option>
+                    <option value="approved">4. 사람 승인 완료</option>
+                  </select>
+                </label>
+              </div>
             </div>
             <div id="candidate-list" class="candidate-list" aria-live="polite"></div>
             <details id="overflow-archive-block" class="detail-accordion overflow-archive-block" hidden>
@@ -90,16 +103,16 @@
 
         <aside class="studio-right" aria-label="검토 스튜디오">
           <div id="studio-placeholder" class="studio-placeholder">
-            <p class="section-kicker">Split Studio</p>
-            <h3>왼쪽 후보 카드를 고르면<br />3단계 검토 스튜디오가 열립니다</h3>
-            <p>1단계 근거·제휴 확인 → 2단계 4관점 초안 비교 → 3단계 Guardian 검수·승인 및 #쇼케이스 카드 미리보기를 한 자리에서 처리합니다.</p>
+            <p class="section-kicker">상품 선택 안내</p>
+            <h3>왼쪽 상품을 누르면<br />오른쪽에서 검수·쓰레드 발행이 열립니다</h3>
+            <p>1단계 상품·제휴 링크 확인 → 2단계 한국어 초안 4종 비교 → 3단계 최종 승인 및 쓰레드 글쓰기 창 바로 열기를 한 화면에서 진행합니다.</p>
           </div>
 
           <dialog id="workspace-dialog" class="workspace-dialog">
             <div class="dialog-shell">
               <header class="dialog-header">
                 <div class="dialog-title-wrap">
-                  <p class="section-kicker">Decision Studio</p>
+                  <p class="section-kicker">검토 · 쓰레드 발행</p>
                   <h2 id="dialog-title">제품 검토</h2>
                   <p id="dialog-subtitle" class="muted"></p>
                 </div>
@@ -111,20 +124,20 @@
 
               <div class="step-tabs" role="tablist" aria-label="검토 3단계">
                 <button type="button" class="step-tab active" data-step="1" role="tab" aria-selected="true">
-                  <span class="step-num">1</span>근거·신원
+                  <span class="step-num">1</span>상품·링크
                 </button>
                 <button type="button" class="step-tab" data-step="2" role="tab" aria-selected="false">
-                  <span class="step-num">2</span>전략·초안 4종
+                  <span class="step-num">2</span>초안 4종
                 </button>
                 <button type="button" class="step-tab" data-step="3" role="tab" aria-selected="false">
-                  <span class="step-num">3</span>검수·승인
+                  <span class="step-num">3</span>승인·발행
                 </button>
               </div>
 
               <div id="step-panel-1" class="step-panel">
                 <section id="duplicate-review-section" class="workspace-section" aria-labelledby="duplicate-review-title" hidden>
                   <div class="section-heading">
-                    <div><p class="section-kicker">Portfolio guardrail</p><h3 id="duplicate-review-title">유사 후보 확인</h3></div>
+                    <div><p class="section-kicker">중복 방지</p><h3 id="duplicate-review-title">유사 후보 확인</h3></div>
                     <span class="status-pill warn">사람 판단 필요</span>
                   </div>
                   <div id="duplicate-summary" class="binding-summary"></div>
@@ -136,7 +149,7 @@
 
                 <section class="workspace-section" aria-labelledby="evidence-title">
                   <div class="section-heading">
-                    <div><p class="section-kicker">Evidence Verifier</p><h3 id="evidence-title">사용자 제공 근거 및 제휴 설정</h3></div>
+                    <div><p class="section-kicker">1단계 · 근거 및 제휴 링크</p><h3 id="evidence-title">상품 정보 및 쿠팡·네이버 링크 설정</h3></div>
                     <span id="evidence-basis" class="status-pill"></span>
                   </div>
                   <form id="evidence-form" class="form-stack compact-stack">
@@ -238,7 +251,7 @@
                     </label>
 
                     <div class="affiliate-box">
-                      <label class="checkbox-row"><input id="affiliate" name="affiliate" type="checkbox" /><span>수익화 제휴 링크 연결 (본문 첫 줄 오프셋 0 고지 강제)</span></label>
+                      <label class="checkbox-row"><input id="affiliate" name="affiliate" type="checkbox" /><span>수익화 제휴 링크 연결 (첫 줄 [광고] 문구 자동 배치)</span></label>
                       <div id="affiliate-fields" class="form-stack compact-stack" hidden>
                         <div class="field-grid">
                           <label>제휴 프로그램
@@ -289,7 +302,7 @@
               <div id="step-panel-2" class="step-panel" hidden>
                 <section class="workspace-section" aria-labelledby="strategy-title">
                   <div class="section-heading">
-                    <div><p class="section-kicker">Content Strategist</p><h3 id="strategy-title">4가지 콘텐츠 전략</h3></div>
+                    <div><p class="section-kicker">2단계 · 글 방향 고르기</p><h3 id="strategy-title">4가지 이야기 방향</h3></div>
                     <button id="create-strategies" class="secondary-button" type="button">전략 4개 만들기</button>
                   </div>
                   <div id="strategy-list" class="strategy-list"></div>
@@ -297,7 +310,7 @@
 
                 <section class="workspace-section" aria-labelledby="draft-title">
                   <div class="section-heading">
-                    <div><p class="section-kicker">Threads Writer</p><h3 id="draft-title">4관점 한국어 초안 비교·편집</h3></div>
+                    <div><p class="section-kicker">2단계 · 쓰레드 글 다듬기</p><h3 id="draft-title">한국어 쓰레드 초안 4종 비교·수정</h3></div>
                     <div class="draft-controls-inline">
                       <label class="tone-select-label" for="draft-tone-select">초안 어조
                         <select id="draft-tone-select" aria-label="초안 어조 선택">
@@ -319,15 +332,15 @@
               <div id="step-panel-3" class="step-panel" hidden>
                 <section class="workspace-section guardian-section" aria-labelledby="guardian-title">
                   <div class="section-heading">
-                    <div><p class="section-kicker">Integrity Guardian</p><h3 id="guardian-title">8대 원칙 및 한국어 탈AI 문체 검수</h3></div>
-                    <button id="run-guardian" class="secondary-button" type="button">Guardian 검수</button>
+                    <div><p class="section-kicker">3단계 · 규정·문체 자동 점검</p><h3 id="guardian-title">공정위 광고 표기 및 자연스러운 한국어 검수</h3></div>
+                    <button id="run-guardian" class="secondary-button" type="button">자동 검수 실행</button>
                   </div>
                   <div id="guardian-result" class="review-result"></div>
                 </section>
 
                 <section class="workspace-section approval-section" aria-labelledby="approval-title">
                   <div class="section-heading">
-                    <div><p class="section-kicker">Human approval</p><h3 id="approval-title">사람 최종 승인 &amp; 공개 쇼케이스</h3></div>
+                    <div><p class="section-kicker">3단계 · 승인 및 쓰레드 올리기</p><h3 id="approval-title">최종 승인 · 공개 쇼케이스 · 쓰레드 발행</h3></div>
                     <span id="revision-label" class="status-pill"></span>
                   </div>
                   <div id="approval-binding" class="binding-summary"></div>
@@ -335,65 +348,98 @@
                   <div id="showcase-reconfirm-box" class="showcase-reconfirm-box" hidden>
                     <p id="showcase-reconfirm-note" class="reconfirm-note"></p>
                     <div id="showcase-reconfirm-summary" class="field-hint"></div>
-                    <button id="reconfirm-showcase-btn" class="secondary-button" type="button">스냅샷 일치 재확인 및 유효기간 연장 (예산 미차감)</button>
+                    <button id="reconfirm-showcase-btn" class="secondary-button" type="button">상품·링크 일치 재확인 및 유효기간 연장</button>
                   </div>
                   <details id="showcase-optional-recheck" class="provenance-details" hidden>
-                    <summary id="showcase-optional-recheck-summary">쇼케이스 바인딩 스냅샷 수시 대조 (유효기간 여유 있음)</summary>
+                    <summary id="showcase-optional-recheck-summary">상품·링크 정보 변경 여부 재확인 (유효기간 여유 있음)</summary>
                     <div class="form-stack accordion-inner">
                       <div id="showcase-optional-snapshot-text" class="field-hint"></div>
-                      <button id="optional-reconfirm-btn" class="ghost-button compact" type="button">현재 스냅샷 일치 재확인 (예산 미차감)</button>
+                      <button id="optional-reconfirm-btn" class="ghost-button compact" type="button">현재 상품·링크 일치 재확인</button>
                     </div>
                   </details>
                   <div id="approved-operator-box" class="approved-operator-box" hidden>
-                    <div class="copy-actions-row">
-                      <button id="copy-root-post" class="secondary-button" type="button">단일 포스트 본문 복사</button>
-                      <button id="download-slide-png" class="secondary-button" type="button">2번 슬라이드 요약 이미지(PNG)</button>
-                      <button id="copy-showcase-md" class="ghost-button" type="button">쇼케이스 Markdown 복사</button>
-                    </div>
-                    <div id="slide1-composer-box" class="slide1-composer-box">
-                      <div class="slide1-composer-head">
-                        <div>
-                          <strong>1번 슬라이드 실사진 훅 커버 (1080×1350 PNG)</strong>
-                          <p id="slide1-rights-hint" class="field-hint"></p>
+                    <section id="threads-publish-stage" class="threads-publish-stage" aria-labelledby="threads-stage-title">
+                      <div class="threads-stage-head">
+                        <div class="threads-stage-title-row">
+                          <span class="threads-mark" aria-hidden="true">@</span>
+                          <div>
+                            <strong id="threads-stage-title">쓰레드에 바로 올리기</strong>
+                            <span id="threads-publish-status-pill" class="status-pill info">게시 준비됨</span>
+                          </div>
+                        </div>
+                        <div class="threads-meter-wrap">
+                          <span id="threads-char-count" class="threads-char-count">0 / 500자</span>
+                          <span id="threads-disclosure-badge" class="status-pill ok" hidden>첫 줄 [광고] 확인됨</span>
                         </div>
                       </div>
-                      <div id="slide1-controls-row" class="slide1-controls-row">
-                        <label class="file-pick-label" for="slide1-photo-input">실물 사진 선택 (JPG·PNG·WebP)
-                          <input id="slide1-photo-input" type="file" accept="image/jpeg,image/png,image/webp" />
-                        </label>
-                        <label class="crop-focus-label" for="slide1-crop-focus">구도 초점
-                          <select id="slide1-crop-focus">
-                            <option value="center">중앙 맞춤</option>
-                            <option value="top">위쪽 중심</option>
-                            <option value="bottom">아래쪽 중심</option>
-                          </select>
-                        </label>
-                        <button id="download-slide1-png" class="primary-button" type="button" disabled>1번 실사진 커버 저장(PNG)</button>
+                      <div class="threads-progress-track" aria-hidden="true">
+                        <div id="threads-progress-fill" class="threads-progress-fill" style="width: 0%;"></div>
                       </div>
-                      <div id="slide1-preview-wrap" class="slide1-preview-wrap" hidden>
-                        <canvas id="slide1-preview-canvas" width="1080" height="1350" aria-label="1번 슬라이드 실사진 커버 미리보기"></canvas>
-                        <p id="slide1-preview-meta" class="field-hint"></p>
+                      <pre id="threads-post-preview" class="threads-post-preview"></pre>
+                      <div class="threads-primary-cta-row">
+                        <a id="open-threads-composer" class="primary-button threads-launch-btn" href="https://www.threads.net/intent/post" target="_blank" rel="noopener noreferrer">쓰레드 글쓰기 창 바로 열기 (본문 자동 입력) ↗</a>
+                        <button id="edit-approved-draft-btn" class="ghost-button compact" type="button">문구 수정하기 (2단계)</button>
                       </div>
-                    </div>
-                    <div class="schedule-inline-box">
-                      <label>로컬 게시 예정 시각 (Asia/Seoul)
-                        <input id="schedule-datetime" type="datetime-local" />
-                      </label>
                       <div class="copy-actions-row">
-                        <button id="schedule-post-btn" class="secondary-button" type="button">◷ 예약 대기열 등록</button>
-                        <button id="record-manual-publish-btn" class="ghost-button" type="button">✔ 수동 게시 완료 기록</button>
+                        <button id="copy-root-post" class="secondary-button" type="button">글 본문만 복사</button>
+                        <button id="copy-showcase-url" class="secondary-button" type="button" hidden>공개 쇼케이스 링크 복사</button>
+                        <button id="copy-affiliate-link" class="ghost-button" type="button" hidden>쿠팡·제휴 링크(+광고문구) 복사</button>
+                        <button id="download-slide-png" class="ghost-button" type="button">2번 슬라이드 요약 이미지(PNG)</button>
                       </div>
-                    </div>
+                      <div class="threads-done-row">
+                        <button id="record-manual-publish-btn" class="secondary-button" type="button">✔ 쓰레드에 올린 뒤 '게시 완료' 체크</button>
+                      </div>
+                    </section>
+
+                    <details class="detail-accordion">
+                      <summary>이미지 커버 합성 · 예약 대기열 · 마크다운 더보기</summary>
+                      <div class="form-stack accordion-inner">
+                        <div id="slide1-composer-box" class="slide1-composer-box" style="margin-top:0;">
+                          <div class="slide1-composer-head">
+                            <div>
+                              <strong>1번 슬라이드 실사진 훅 커버 (1080×1350 PNG)</strong>
+                              <p id="slide1-rights-hint" class="field-hint"></p>
+                            </div>
+                          </div>
+                          <div id="slide1-controls-row" class="slide1-controls-row">
+                            <label class="file-pick-label" for="slide1-photo-input">실물 사진 선택 (JPG·PNG·WebP)
+                              <input id="slide1-photo-input" type="file" accept="image/jpeg,image/png,image/webp" />
+                            </label>
+                            <label class="crop-focus-label" for="slide1-crop-focus">구도 초점
+                              <select id="slide1-crop-focus">
+                                <option value="center">중앙 맞춤</option>
+                                <option value="top">위쪽 중심</option>
+                                <option value="bottom">아래쪽 중심</option>
+                              </select>
+                            </label>
+                            <button id="download-slide1-png" class="primary-button" type="button" disabled>1번 실사진 커버 저장(PNG)</button>
+                          </div>
+                          <div id="slide1-preview-wrap" class="slide1-preview-wrap" hidden>
+                            <canvas id="slide1-preview-canvas" width="1080" height="1350" aria-label="1번 슬라이드 실사진 커버 미리보기"></canvas>
+                            <p id="slide1-preview-meta" class="field-hint"></p>
+                          </div>
+                        </div>
+                        <div class="schedule-inline-box">
+                          <label>나중에 올릴 예약 시각 (한국 시간)
+                            <input id="schedule-datetime" type="datetime-local" />
+                          </label>
+                          <div class="copy-actions-row">
+                            <button id="schedule-post-btn" class="secondary-button" type="button">◷ 예약 대기열 등록</button>
+                            <button id="copy-showcase-md" class="ghost-button" type="button">쇼케이스 Markdown 복사</button>
+                          </div>
+                        </div>
+                      </div>
+                    </details>
                   </div>
                   <div class="approval-actions">
                     <button id="hold-candidate" class="ghost-button" type="button">보류</button>
                     <button id="reject-candidate" class="ghost-button danger-text" type="button">거절</button>
-                    <button id="reopen-candidate" class="ghost-button" type="button" hidden>거절 후보 재오픈(새 예산)</button>
-                    <button id="lock-non-commercial" class="ghost-button" type="button" hidden>무고지 게시 잠금(BS-60)</button>
+                    <button id="reopen-candidate" class="ghost-button" type="button" hidden>거절 후보 다시 열기</button>
+                    <button id="lock-non-commercial" class="ghost-button" type="button" hidden>비수익 게시 잠금</button>
                     <button id="approve-draft" class="primary-button" type="button">승인</button>
                   </div>
                   <details id="provenance-details" class="provenance-details">
-                    <summary>계보·불변 해시 추적 (AT-13 · 6단계 아티팩트 검증)</summary>
+                    <summary>검증·승인 단계별 기록 보기</summary>
                     <div id="provenance-list" class="provenance-list"></div>
                   </details>
                 </section>
@@ -532,7 +578,7 @@
     <dialog id="suppress-dialog" class="sheet-dialog">
       <form id="suppress-form" class="dialog-shell">
         <header class="dialog-header">
-          <div><p class="section-kicker">Suppression</p><h2>이런 후보 그만 보기</h2></div>
+          <div><p class="section-kicker">노출 제외</p><h2>이런 후보 그만 보기</h2></div>
           <button class="icon-button" type="button" data-close-dialog="suppress-dialog" aria-label="닫기">×</button>
         </header>
         <div class="form-stack">
@@ -555,7 +601,7 @@
     <dialog id="operator-auth-dialog" class="sheet-dialog auth-dialog">
       <form id="operator-auth-form" class="dialog-shell">
         <header class="dialog-header">
-          <div><p class="section-kicker">Operator security</p><h2>운영자 스튜디오 잠금 해제</h2></div>
+          <div><p class="section-kicker">운영자 잠금</p><h2>운영자 스튜디오 잠금 해제</h2></div>
         </header>
         <div class="form-stack">
           <p id="operator-auth-error" class="workspace-alert" role="alert" hidden></p>
@@ -574,7 +620,7 @@
     <dialog id="backup-dialog" class="sheet-dialog">
       <div class="dialog-shell">
         <header class="dialog-header">
-          <div><p class="section-kicker">Data &amp; Static Showcase</p><h2>원장 백업·복원 및 무서버 쇼케이스 배포</h2></div>
+          <div><p class="section-kicker">백업 및 공개 쇼케이스 배포</p><h2>원장 백업·복원 및 무서버 쇼케이스 배포</h2></div>
           <button class="icon-button" type="button" data-close-dialog="backup-dialog" aria-label="닫기">×</button>
         </header>
         <div class="form-stack">
@@ -606,7 +652,7 @@
     <dialog id="reset-confirm-dialog" class="sheet-dialog">
       <form id="reset-confirm-form" class="dialog-shell">
         <header class="dialog-header">
-          <div><p class="section-kicker">Safety gate</p><h2>실데이터 보호 · 예시 초기화 확인</h2></div>
+          <div><p class="section-kicker">초기화 보호</p><h2>실데이터 보호 · 예시 초기화 확인</h2></div>
           <button class="icon-button" type="button" data-close-dialog="reset-confirm-dialog" aria-label="닫기">×</button>
         </header>
         <div class="form-stack">

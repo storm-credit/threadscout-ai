@@ -8,8 +8,8 @@ clarifications: []
 decided_by: "오너"
 decided_at: "2026-12-01"
 design: ["A01", "A03", "A04", "A20", "A21", "A30", "A40", "A41", "A50", "A70", "A81"]
-tests: ["TC-02", "TC-12"]
-test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa, b9cbbd215ddfccfb061f7b1c6015538b18f5e65e"
+tests: ["TC-02", "TC-12", "TC-14"]
+test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa, b9cbbd215ddfccfb061f7b1c6015538b18f5e65e, cb064532b149dae3be2a2f3e56b57bbd6c05d4c6"
 open_issue: "없음"
 changes: []
 generated_by: pm-render
@@ -32,6 +32,7 @@ generated_by: pm-render
 
 - 확정 권한자·일시: `오너` · `2026-12-01`
 - [D-07](../A63.md) 웹 스튜디오 세그먼트 캡처 모달 내 Scout 6신호 일괄 관찰 선별 UI(scout-batch-parser.js) 연결 및 .gitattributes(eol=lf) 정규화(Slice P) — 상태 `accepted` · 근거 `decision` (`docs/DECISION_LOG.md (2026-12-22 Slice P 웹 스튜디오 Scout 일괄 선별 UI 결정)`)
+- [D-09](../A63.md) 오퍼레이터 스튜디오 상단 4버튼 클릭 필터·비예시 후보 시 예시/거절 기본 숨김·영문 헤더 한국어 정리 및 3단계 Threads Web-Intent 원클릭 발행 컴포저 채택(Slice R) — 상태 `accepted` · 근거 `decision` (`docs/DECISION_LOG.md (2026-12-22 Slice R 스튜디오 필터 및 쓰레드 원클릭 컴포저 결정)`)
 
 ## 4. 설계
 
@@ -64,6 +65,7 @@ generated_by: pm-render
 
 - [TC-02](../A30.md) 기회 인박스 5카드 분리·오너 4축 억제(AT-14)·후보 중복 억제·6+ 보관함 도달성 및 백업/복원 검증 — 결과 `pass` · `@a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa` · 시험코드 [tests/operator-archive-and-backup-safety.test.mjs](../../../tests/operator-archive-and-backup-safety.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 - [TC-12](../A30.md) 웹 스튜디오 Scout 6신호 일괄 관찰 선별 UI·fail-closed 파서·표면 격리(public_showcase 403)·360x740/1440x900 실브라우저 E2E 및 LF 정규화 검증 — 결과 `pass` · `@b9cbbd215ddfccfb061f7b1c6015538b18f5e65e` · 시험코드 [tests/scout-batch-intake-ui.test.mjs](../../../tests/scout-batch-intake-ui.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
+- [TC-14](../A30.md) 오퍼레이터 스튜디오 상단 4버튼 클릭 필터·비예시 후보 시 예시/거절 기본 숨김·오프셋 0 [광고] 검증 Threads Web-Intent 원클릭 컴포저 및 3종 표면 격리 검증 — 결과 `pass` · `@cb064532b149dae3be2a2f3e56b57bbd6c05d4c6` · 시험코드 [tests/studio-ux-and-threads-publish.test.mjs](../../../tests/studio-ux-and-threads-publish.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 
 ## 7. 운영 전 미결
 

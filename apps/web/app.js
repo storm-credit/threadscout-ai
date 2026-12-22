@@ -9,6 +9,12 @@ import {
   SCOUT_BATCH_SAMPLES,
   parseScoutBatchInput
 } from './scout-batch-parser.js';
+import {
+  buildPublicShowcaseCardUrl,
+  buildThreadsPublishActionModel,
+  computeOperationalInboxModel,
+  resolveNextMetricFilter
+} from './studio-inbox-helpers.js';
 
 const STANDARD_DISCLOSURES = {
   naver_shopping_connect: '[광고] 이 게시물은 네이버 쇼핑커넥트 활동의 일환으로, 판매 발생 시 수수료를 제공받습니다.',
@@ -92,7 +98,17 @@ const els = {
   showcaseOptionalSnapshotText: document.querySelector('#showcase-optional-snapshot-text'),
   optionalReconfirmBtn: document.querySelector('#optional-reconfirm-btn'),
   approvedOperatorBox: document.querySelector('#approved-operator-box'),
+  threadsPublishStage: document.querySelector('#threads-publish-stage'),
+  threadsPublishStatusPill: document.querySelector('#threads-publish-status-pill'),
+  threadsCharCount: document.querySelector('#threads-char-count'),
+  threadsDisclosureBadge: document.querySelector('#threads-disclosure-badge'),
+  threadsProgressFill: document.querySelector('#threads-progress-fill'),
+  threadsPostPreview: document.querySelector('#threads-post-preview'),
+  openThreadsComposer: document.querySelector('#open-threads-composer'),
+  editApprovedDraftBtn: document.querySelector('#edit-approved-draft-btn'),
   copyRootPost: document.querySelector('#copy-root-post'),
+  copyShowcaseUrlBtn: document.querySelector('#copy-showcase-url'),
+  copyAffiliateLinkBtn: document.querySelector('#copy-affiliate-link'),
   downloadSlidePng: document.querySelector('#download-slide-png'),
   copyShowcaseMd: document.querySelector('#copy-showcase-md'),
   prepareApprovalBtn: document.querySelector('#prepare-approval-btn'),
@@ -115,6 +131,8 @@ const els = {
   lockNonCommercial: document.querySelector('#lock-non-commercial'),
   capabilityView: document.querySelector('#capability-view'),
   inboxView: document.querySelector('#inbox-view'),
+  metricFilterBtns: [...document.querySelectorAll('.metric-filter-btn')],
+  toggleDemoRejectedBtn: document.querySelector('#toggle-demo-rejected'),
   filter: document.querySelector('#state-filter'),
   viewKicker: document.querySelector('#view-kicker'),
   inboxTitle: document.querySelector('#inbox-title'),
@@ -212,6 +230,15 @@ async function refreshSlide1Preview(candidate) {
 let activeCandidateId = null;
 let viewMode = 'today';
 let activeStep = 1;
+let showDemoAndRejected = false;
+
+function currentInboxModel() {
+  return computeOperationalInboxModel(today, {
+    showDemoAndRejected,
+    viewMode,
+    filterValue: els.filter?.value || 'all'
+  });
+}
 
 const desktopMedia = window.matchMedia('(min-width: 1120px)');
 
@@ -386,7 +413,9 @@ function cardTemplate(candidate) {
     : '';
   const primaryAction = candidate.workflowState === 'duplicate_review'
     ? { action: 'open_workspace', label: '유사 후보 확인' }
-    : candidate.nextAction;
+    : (candidate.workflowState === 'approved' && candidate.review?.stale !== true)
+      ? { action: 'open_workspace', label: '쓰레드 올리기 · 카드 보기' }
+      : candidate.nextAction;
   const duplicateBadge = candidate.duplicateAssessment?.state === 'possible_duplicate'
     ? '<span class="status-pill warn">유사 후보</span>'
     : '';
@@ -438,44 +467,42 @@ function cardTemplate(candidate) {
     </article>`;
 }
 
-function viewPredicate(candidate) {
-  if (viewMode === 'verification') return ['duplicate_review', 'verification_needed', 'evidence_partial', 'stale', 'blocked'].includes(candidate.workflowState);
-  if (viewMode === 'drafts') return ['evidence_ready', 'strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'approved'].includes(candidate.workflowState);
-  return true;
-}
-
-function filterPredicate(candidate) {
-  const value = els.filter.value;
-  if (value === 'verification') return ['duplicate_review', 'verification_needed', 'evidence_partial', 'stale', 'blocked'].includes(candidate.workflowState);
-  if (value === 'content') return ['evidence_ready', 'strategy_ready', 'draft_ready'].includes(candidate.workflowState);
-  if (value === 'review') return ['guardian_revise', 'guardian_pass', 'approved'].includes(candidate.workflowState);
-  return true;
+function syncMetricAndClutterControls(model) {
+  els.metricFilterBtns?.forEach((btn) => {
+    const isActive = btn.dataset.metricFilter === model.activeMetricFilter;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+  if (els.toggleDemoRejectedBtn) {
+    els.toggleDemoRejectedBtn.hidden = !model.clutterToggle.visible;
+    els.toggleDemoRejectedBtn.textContent = model.clutterToggle.labelKo;
+    els.toggleDemoRejectedBtn.setAttribute('aria-pressed', model.clutterToggle.expanded ? 'true' : 'false');
+  }
 }
 
 function renderCandidates() {
   if (!today) return;
-  const overflow = nonSuppressedOverflowCandidates();
-  const isUnfilteredToday = viewMode === 'today' && els.filter.value === 'all';
-  // Keep `오늘` primary inbox strictly bounded at `<= 5` (`DAILY_OPERATING_MODEL.md`, `AT-28`/`AT-29`),
-  // while `검증`, `초안`, and explicit stage-filter views include 6th+ active/approved candidates!
-  const pool = isUnfilteredToday ? today.candidates : [...today.candidates, ...overflow];
-  const candidates = pool.filter(viewPredicate).filter(filterPredicate);
+  const model = currentInboxModel();
+  syncMetricAndClutterControls(model);
+
+  const candidates = model.listCandidates;
+  const overflow = model.overflowCandidates;
   els.list.innerHTML = candidates.length
     ? candidates.map(cardTemplate).join('')
-    : '<div class="empty-state">이 화면에서 지금 처리할 후보가 없습니다.<br />근거 기준을 낮춰 채우지 않습니다.</div>';
+    : '<div class="empty-state">선택한 조건에 해당하는 상품이 없습니다.<br />상단 [관찰] 버튼이나 단계 필터를 눌러 전체 목록을 볼 수 있습니다.</div>';
 
   if (els.overflowArchiveBlock && els.overflowList) {
-    if (isUnfilteredToday && overflow.length > 0) {
+    if (overflow.length > 0) {
       const urgentOverflow = overflow.filter((c) =>
         c.showcaseExpiry?.expiringSoon || c.showcaseExpiry?.expired || c.workflowState === 'stale'
       );
       const activeShowcaseOverflow = overflow.filter((c) => c.showcaseProjected === true).length;
       els.overflowArchiveBlock.hidden = false;
-      if (urgentOverflow.length > 0) {
+      if (urgentOverflow.length > 0 || activeShowcaseOverflow > 0) {
         els.overflowArchiveBlock.open = true;
       }
       if (els.overflowArchiveSummary) {
-        const bits = [`첫 화면 5개 외 보관·쇼케이스 후보 (${overflow.length}건)`];
+        const bits = [`첫 화면 5개 외 보관·쇼케이스 상품 (${overflow.length}건)`];
         if (activeShowcaseOverflow > 0) bits.push(`공개 쇼케이스 ${activeShowcaseOverflow}건`);
         if (urgentOverflow.length > 0) bits.push(`⚠ 만료·재검토 필요 ${urgentOverflow.length}건`);
         els.overflowArchiveSummary.textContent = bits.join(' · ');
@@ -520,10 +547,12 @@ function renderSuppressed() {
 
 function renderMetrics() {
   if (!today) return;
-  document.querySelector('#metric-total').textContent = today.counters.observed;
-  document.querySelector('#metric-ready').textContent = today.counters.recommended;
-  document.querySelector('#metric-verification').textContent = today.counters.verificationNeeded + (today.counters.duplicateReview ?? 0);
-  document.querySelector('#metric-approved').textContent = today.counters.approved;
+  const model = currentInboxModel();
+  document.querySelector('#metric-total').textContent = String(model.counters.observed);
+  document.querySelector('#metric-ready').textContent = String(model.counters.recommended);
+  document.querySelector('#metric-verification').textContent = String(model.counters.verification);
+  document.querySelector('#metric-approved').textContent = String(model.counters.approved);
+  syncMetricAndClutterControls(model);
   if (els.showcaseCountBadge) els.showcaseCountBadge.textContent = String(today.showcaseCount ?? 0);
   if (els.portfolioMixBadge) {
     const mix = today.portfolioMix;
@@ -599,7 +628,7 @@ async function loadPreflightIntoView() {
       </div>`).join('');
 
     mount.innerHTML = `
-      <p class="section-kicker" style="margin-top:22px;">Live Activation Preflight</p>
+      <p class="section-kicker" style="margin-top:22px;">실연동 준비 점검</p>
       <h2>실연동 사전 점검표 및 단일 포스트 게시 안전 게이트</h2>
       <p>현재 바로 상업 운영 가능한 <strong>수동 링크 + <a href="/showcase" target="_blank" rel="noopener">/showcase 공개 쇼케이스</a></strong> 경로와, 키·심사 승인 후 열 수 있는 외부 실시간 API 게이트를 구분해 보여줍니다(시크릿 원문 미노출, <code>reply_to_id</code> 자동 댓글 코드 차단 완료).</p>
       <h3 class="section-heading" style="margin-top:14px;">지금 바로 사용 가능한 상업·검증 경로 (API 키 불필요)</h3>
@@ -666,7 +695,7 @@ function renderQueueSectionHtml() {
     : '<div class="empty-state">아직 등록된 로컬 게시 일정이 없습니다.<br />후보를 승인한 뒤 우측(또는 하단) 3단계 스튜디오에서 예약 대기열에 등록하거나 수동 게시 완료를 기록하세요.</div>';
 
   return `
-    <p class="section-kicker">Schedule Queue · S07</p>
+    <p class="section-kicker">예약 대기열</p>
     <h2>승인 포스트 로컬 대기열 및 발송 전 무결성 재점검</h2>
     <p>사람 승인 해시(<code>approvalHash</code>)가 묶인 단일 루트 포스트만 대기열에 들어오며, 상위 근거·초안·제휴 도착지가 바뀌면 자동으로 <strong>무효화(invalidated)</strong>됩니다.</p>
     <div class="queue-list">${queueCards}</div>
@@ -715,7 +744,7 @@ function renderPerformanceSectionHtml() {
     : '<div class="empty-state">표본이 기록되면 왜곡 없는 단일 변수 실험을 제안합니다.</div>';
 
   return `
-    <p class="section-kicker">Performance &amp; Guardrailed Learning · S08</p>
+    <p class="section-kicker">성과 및 수익 요약</p>
     <h2>성과 · 결정적 순기여(ROI) · 안전 학습 요약</h2>
     <p>허영 조회수 순위표 대신 <strong>관심 · 구매의도 · 순기여(수수료−토큰비용) · 신뢰 안전(AT-12)</strong> 4축을 분리합니다. 루머·셀럽 암시·고지 누락 게시물은 조회수가 아무리 높아도 추천 패턴에서 영구 격리됩니다.</p>
 
@@ -818,17 +847,27 @@ function renderView() {
   els.inboxView.hidden = false;
   els.capabilityView.hidden = true;
   if (viewMode === 'verification') {
-    els.viewKicker.textContent = 'Evidence';
-    els.inboxTitle.textContent = '근거·유사 후보 확인이 필요한 후보';
-    els.viewDescription.textContent = '점수가 높아도 중복 가능성·제품 일치·권리·승인 버전이 해결되지 않으면 여기 남습니다.';
+    els.viewKicker.textContent = '1단계 · 근거 확인';
+    els.inboxTitle.textContent = '근거·유사 후보 확인이 필요한 상품';
+    els.viewDescription.textContent = '점수가 높아도 제품 일치·출처·권리 확인이 끝나야 초안과 승인 단계로 넘어갑니다.';
   } else if (viewMode === 'drafts') {
-    els.viewKicker.textContent = 'Drafts';
-    els.inboxTitle.textContent = '전략·초안·Guardian 작업';
-    els.viewDescription.textContent = '검증된 근거를 바탕으로 4개 전략과 4개 초안을 거쳐 사람 승인 전까지 진행합니다.';
+    els.viewKicker.textContent = '2단계 · 초안 및 검수';
+    els.inboxTitle.textContent = '초안 비교 및 검수 중인 상품';
+    els.viewDescription.textContent = '검증된 상품 정보를 바탕으로 한국어 초안 4종을 비교하고 승인 전 검수를 마칩니다.';
   } else {
-    els.viewKicker.textContent = 'Today';
-    els.inboxTitle.textContent = '오늘의 Opportunity Inbox';
-    els.viewDescription.textContent = '최대 5개 후보만 보여주고, 기회 점수와 근거·위험 상태를 분리해 표시합니다.';
+    const fVal = els.filter?.value || 'all';
+    const filterHeadings = {
+      all: ['오늘 목록', '검토·발행할 상품 목록', '상단 숫자를 눌러 승인된 상품만 모아 보거나 오른쪽에서 바로 쓰레드에 올릴 수 있습니다.'],
+      recommended: ['오늘 추천', '오늘 우선 검토·발행할 추천 상품', '첫 화면 추천 기준(최대 5건)을 통과한 상품만 모았습니다.'],
+      verification: ['근거 확인 필터', '상품 정보·출처 확인이 필요한 목록', '브랜드·모델·옵션과 출처 2곳을 입력하면 바로 초안을 만들 수 있습니다.'],
+      content: ['초안 작성 필터', '전략·한국어 초안 작성 단계 목록', '이야기 방향 4종과 한국어 쓰레드 초안 4종을 다듬는 상품입니다.'],
+      review: ['검수·승인 필터', '최종 검수 및 승인 상품 목록', '자동 검수를 통과했거나 최종 승인이 완료된 상품입니다.'],
+      approved: ['사람 승인 완료', '쓰레드 발행 준비가 끝난 승인 상품', '카드를 누르면 오른쪽 3단계에서 쓰레드 글쓰기 창을 바로 열 수 있습니다.']
+    };
+    const [kicker, title, desc] = filterHeadings[fVal] ?? filterHeadings.all;
+    els.viewKicker.textContent = kicker;
+    els.inboxTitle.textContent = title;
+    els.viewDescription.textContent = desc;
   }
   renderCandidates();
 }
@@ -904,8 +943,10 @@ async function loadToday() {
     els.operatorLogoutBtn.hidden = !today?.authRequired;
   }
   render();
-  if (isDesktopSplitMode() && !activeCandidateId && today?.candidates?.length > 0) {
-    openWorkspace(today.candidates[0].id, { autoStep: true });
+  const initialModel = currentInboxModel();
+  const initialCandidate = initialModel.visiblePrimary[0] ?? initialModel.activePool[0] ?? today?.candidates?.[0] ?? null;
+  if (isDesktopSplitMode() && !activeCandidateId && initialCandidate) {
+    openWorkspace(initialCandidate.id, { autoStep: true });
   }
 }
 
@@ -1161,30 +1202,38 @@ function renderGuardian(candidate) {
 function renderApproval(candidate) {
   const review = candidate.review;
   const duplicatePending = candidate.workflowState === 'duplicate_review';
-  els.revisionLabel.textContent = `rev ${candidate.revision} · epoch ${candidate.lifecycleEpoch ?? 1}`;
+  els.revisionLabel.textContent = `저장 #${candidate.revision}`;
   if (duplicatePending) {
-    els.approvalBinding.textContent = '유사 후보 확인이 끝나기 전에는 보류·거절·승인을 포함한 다른 사람 결정을 적용하지 않습니다.';
+    els.approvalBinding.textContent = '유사 후보 확인이 끝나기 전에는 보류·거절·승인을 진행할 수 없습니다.';
   } else if (review) {
     els.approvalBinding.innerHTML = review.stale
-      ? `<strong>기존 ${escapeHtml(review.decision)} 결정은 무효화됨</strong><br />${escapeHtml(review.staleReason || '상위 자료가 변경되었습니다.')}<br /><small>바인딩 해시: ${escapeHtml(review.boundMaterialRevision)}</small>`
-      : `<strong>${escapeHtml(statusLabel(review.decision))} · ${escapeHtml(review.actor)}</strong><br />이 결정은 현재 자료 해시에 묶여 있습니다.<br /><small>${escapeHtml(review.boundMaterialRevision)}</small>`;
+      ? `<strong>이전 ${escapeHtml(statusLabel(review.decision))} 결정이 해제됨</strong><br />${escapeHtml(review.staleReason || '상품 정보 또는 초안이 바뀌어 다시 승인이 필요합니다.')}`
+      : `<strong>✔ ${escapeHtml(statusLabel(review.decision))} 완료</strong> · 현재 글과 상품 링크가 안전하게 고정되어 공개 쇼케이스에 반영되었습니다.`;
   } else {
     els.approvalBinding.textContent = candidate.guardian?.decision === 'pass'
-      ? 'Guardian 통과 버전과 현재 자료 버전이 일치합니다. 승인하면 이 버전 해시에 결정이 묶이고 공개 쇼케이스(#번호)에 반영됩니다.'
-      : 'Guardian 통과 전에는 승인할 수 없습니다. 보류·거절은 언제든 가능합니다.';
+      ? '자동 검수를 통과했습니다. 아래 [승인] 버튼을 누르면 공개 쇼케이스 카드와 쓰레드 바로 올리기 창이 열립니다.'
+      : '자동 검수를 먼저 통과해야 승인할 수 있습니다. 보류·거절은 언제든 가능합니다.';
   }
 
   if (els.showcasePreviewBox) {
     if (candidate.workflowState === 'approved' && candidate.cardCode && candidate.showcaseProjected) {
       const numOnly = String(candidate.cardNumber ?? '');
+      const externalShowcaseUrl = today?.publicShowcaseBaseUrl
+        ? buildPublicShowcaseCardUrl({
+            cardNumber: candidate.cardNumber,
+            publicShowcaseBaseUrl: today.publicShowcaseBaseUrl,
+            currentOrigin: window.location.origin
+          })
+        : null;
       els.showcasePreviewBox.hidden = false;
       els.showcasePreviewBox.innerHTML = `
-        <strong>공개 쇼케이스 게시됨 · ${escapeHtml(candidate.cardCode)}</strong><br />
-        스레드 단일 본문에서 <code>프로필 쇼케이스 ${escapeHtml(candidate.cardCode)}</code>로 안내할 수 있습니다.<br />
-        <a href="/showcase/${escapeHtml(numOnly)}" target="_blank" rel="noopener">소비자 쇼케이스 카드(${escapeHtml(candidate.cardCode)}) 열기 ↗</a>`;
+        <strong>공개 쇼케이스 연결됨 · ${escapeHtml(candidate.cardCode)}</strong><br />
+        쓰레드 본문 끝의 <code>프로필 쇼케이스 ${escapeHtml(candidate.cardCode)}</code> 안내와 연결되는 검증 카드입니다.<br />
+        ${externalShowcaseUrl ? `<a href="${escapeHtml(externalShowcaseUrl)}" target="_blank" rel="noopener">외부 공개 쇼케이스 열기(${escapeHtml(candidate.cardCode)}) ↗</a> · ` : ''}
+        <a href="/showcase/${escapeHtml(numOnly)}" target="_blank" rel="noopener">내 PC 미리보기(${escapeHtml(candidate.cardCode)}) ↗</a>`;
     } else if (candidate.workflowState === 'approved' && !candidate.showcaseProjected) {
       els.showcasePreviewBox.hidden = false;
-      els.showcasePreviewBox.innerHTML = `<strong>로컬 승인 완료 (쇼케이스 미투영)</strong><br />검증된 장점·한계 바인딩, 유효기간, 또는 제휴 도착 URL·고지문 조건을 확인해 주세요.`;
+      els.showcasePreviewBox.innerHTML = `<strong>승인 완료 (쇼케이스 미노출)</strong><br />1단계의 검증 장점·한계 입력 또는 제휴 링크 설정을 확인해 주세요.`;
     } else {
       els.showcasePreviewBox.hidden = true;
       els.showcasePreviewBox.textContent = '';
@@ -1223,7 +1272,7 @@ function renderApproval(candidate) {
         if (activeCard) {
           const remHours = Math.max(1, Math.round(Number(exp.remainingMs ?? 0) / (60 * 60 * 1000)));
           if (els.showcaseOptionalRecheckSummary) {
-            els.showcaseOptionalRecheckSummary.textContent = `쇼케이스 바인딩 스냅샷 수시 대조 (잔여 약 ${remHours}시간)`;
+            els.showcaseOptionalRecheckSummary.textContent = `상품·링크 정보 변경 여부 재확인 (남은 유효시간 약 ${remHours}시간)`;
           }
           if (els.showcaseOptionalSnapshotText) {
             els.showcaseOptionalSnapshotText.textContent = snapSummary;
@@ -1240,7 +1289,53 @@ function renderApproval(candidate) {
       && candidate.suppression?.active !== true
       && candidate.showcaseExpiry?.expired !== true;
     els.approvedOperatorBox.hidden = !cleanApproved;
-    if (els.copyRootPost) els.copyRootPost.disabled = !candidate.exportBundle?.singleRootPostCopyText;
+
+    const publishAction = buildThreadsPublishActionModel(candidate, {
+      publicShowcaseBaseUrl: today?.publicShowcaseBaseUrl || '',
+      currentOrigin: window.location.origin
+    });
+    if (els.threadsPostPreview) {
+      els.threadsPostPreview.textContent = publishAction.ready
+        ? publishAction.postText
+        : '첫 줄 광고 고지 또는 500자 제한을 다시 확인해 주세요.';
+    }
+    if (els.threadsCharCount) {
+      els.threadsCharCount.textContent = `${publishAction.codePointLength} / ${publishAction.maxCodePoints}자`;
+    }
+    if (els.threadsProgressFill) {
+      const pct = publishAction.maxCodePoints > 0
+        ? Math.min(100, Math.round((publishAction.codePointLength / publishAction.maxCodePoints) * 100))
+        : 0;
+      els.threadsProgressFill.style.width = `${pct}%`;
+    }
+    if (els.threadsDisclosureBadge) {
+      els.threadsDisclosureBadge.hidden = !(candidate.affiliate && publishAction.offsetZeroDisclosureVerified);
+    }
+    if (els.threadsPublishStatusPill) {
+      els.threadsPublishStatusPill.className = `status-pill ${publishAction.alreadyPublished ? 'ok' : 'info'}`;
+      els.threadsPublishStatusPill.textContent = publishAction.alreadyPublished ? '✔ 쓰레드 게시 완료됨' : '게시 준비됨';
+    }
+    if (els.openThreadsComposer) {
+      if (publishAction.ready && publishAction.threadsIntentUrl) {
+        els.openThreadsComposer.href = publishAction.threadsIntentUrl;
+        els.openThreadsComposer.setAttribute('aria-disabled', 'false');
+        els.openThreadsComposer.tabIndex = 0;
+      } else {
+        els.openThreadsComposer.removeAttribute('href');
+        els.openThreadsComposer.setAttribute('aria-disabled', 'true');
+        els.openThreadsComposer.tabIndex = -1;
+      }
+    }
+    if (els.copyShowcaseUrlBtn) {
+      els.copyShowcaseUrlBtn.hidden = !publishAction.showcaseCardUrl;
+      els.copyShowcaseUrlBtn.disabled = !publishAction.showcaseCardUrl;
+    }
+    if (els.copyAffiliateLinkBtn) {
+      els.copyAffiliateLinkBtn.hidden = !publishAction.affiliateDisclosureLinkText;
+      els.copyAffiliateLinkBtn.disabled = !publishAction.affiliateDisclosureLinkText;
+    }
+
+    if (els.copyRootPost) els.copyRootPost.disabled = !publishAction.ready;
     if (els.downloadSlidePng) els.downloadSlidePng.disabled = !(cleanApproved && candidate.showcaseCard);
     if (els.copyShowcaseMd) els.copyShowcaseMd.disabled = !candidate.exportBundle?.showcaseMarkdown;
     if (els.slide1ComposerBox) {
@@ -1361,7 +1456,7 @@ function renderWorkspace() {
   const sourceOriginLabel = candidate.synthetic
     ? '예시 데이터'
     : (candidate.sourceMode === 'scout_discovered' ? 'Scout 발굴 후보' : '사용자 제공');
-  els.dialogSubtitle.textContent = `${sourceOriginLabel} · ${statusLabel(candidate.workflowState)} · 서버 rev ${candidate.revision}`;
+  els.dialogSubtitle.textContent = `${sourceOriginLabel} · ${statusLabel(candidate.workflowState)} · 저장 #${candidate.revision}`;
   els.workspaceAlert.hidden = !candidate.topBlocker;
   els.workspaceAlert.textContent = candidate.topBlocker ?? '';
   renderWorkspaceStatus(candidate);
@@ -1926,7 +2021,52 @@ async function copyTextSafe(text, successMessage) {
 
 els.copyRootPost?.addEventListener('click', () => {
   const candidate = candidateById(activeCandidateId);
-  copyTextSafe(candidate?.exportBundle?.singleRootPostCopyText, '오프셋 0 검증 완료 단일 루트 포스트 본문을 복사했습니다.');
+  const publishAction = buildThreadsPublishActionModel(candidate, {
+    publicShowcaseBaseUrl: today?.publicShowcaseBaseUrl || '',
+    currentOrigin: window.location.origin
+  });
+  if (!publishAction.ready) {
+    showToast('첫 줄 [광고] 고지와 500자 제한을 통과한 승인 본문만 복사할 수 있습니다.');
+    return;
+  }
+  copyTextSafe(publishAction.postText, '쓰레드 본문을 클립보드에 복사했습니다.');
+});
+
+els.openThreadsComposer?.addEventListener('click', (event) => {
+  const candidate = candidateById(activeCandidateId);
+  const publishAction = buildThreadsPublishActionModel(candidate, {
+    publicShowcaseBaseUrl: today?.publicShowcaseBaseUrl || '',
+    currentOrigin: window.location.origin
+  });
+  if (!publishAction.ready || !publishAction.threadsIntentUrl) {
+    event.preventDefault();
+    showToast('승인된 본문(500자 이내 및 첫 줄 광고 고지)을 먼저 확인해 주세요.');
+    return;
+  }
+  els.openThreadsComposer.href = publishAction.threadsIntentUrl;
+  void copyTextSafe(publishAction.postText, '본문을 복사하고 쓰레드 글쓰기 창을 열었습니다. 쓰레드에서 [게시]만 누르세요!');
+});
+
+els.editApprovedDraftBtn?.addEventListener('click', () => {
+  setStudioStep(2);
+});
+
+els.copyShowcaseUrlBtn?.addEventListener('click', () => {
+  const candidate = candidateById(activeCandidateId);
+  const publishAction = buildThreadsPublishActionModel(candidate, {
+    publicShowcaseBaseUrl: today?.publicShowcaseBaseUrl || '',
+    currentOrigin: window.location.origin
+  });
+  copyTextSafe(publishAction.showcaseCardUrl, '공개 쇼케이스 카드 링크를 복사했습니다.');
+});
+
+els.copyAffiliateLinkBtn?.addEventListener('click', () => {
+  const candidate = candidateById(activeCandidateId);
+  const publishAction = buildThreadsPublishActionModel(candidate, {
+    publicShowcaseBaseUrl: today?.publicShowcaseBaseUrl || '',
+    currentOrigin: window.location.origin
+  });
+  copyTextSafe(publishAction.affiliateDisclosureLinkText, '공정위 광고 문구가 포함된 제휴 링크를 복사했습니다.');
 });
 
 els.downloadSlidePng?.addEventListener('click', async () => {
@@ -2341,12 +2481,29 @@ document.querySelectorAll('[data-close-dialog]').forEach((button) => button.addE
   }
 }));
 
-els.filter.addEventListener('change', renderCandidates);
+els.filter.addEventListener('change', () => {
+  viewMode = 'today';
+  render();
+});
+els.metricFilterBtns?.forEach((button) => button.addEventListener('click', () => {
+  const next = resolveNextMetricFilter({
+    currentViewMode: viewMode,
+    currentFilterValue: els.filter?.value || 'all',
+    clickedMetricFilter: button.dataset.metricFilter
+  });
+  viewMode = next.viewMode;
+  if (els.filter) els.filter.value = next.filterValue;
+  render();
+}));
+els.toggleDemoRejectedBtn?.addEventListener('click', () => {
+  showDemoAndRejected = !showDemoAndRejected;
+  render();
+});
 document.querySelectorAll('.nav-item').forEach((button) => button.addEventListener('click', () => {
   viewMode = button.dataset.view;
-  if (viewMode === 'verification') els.filter.value = 'all';
-  if (viewMode === 'drafts') els.filter.value = 'all';
-  renderView();
+  if (viewMode === 'verification') els.filter.value = 'verification';
+  else if (viewMode === 'drafts') els.filter.value = 'all';
+  render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }));
 
@@ -2384,9 +2541,8 @@ async function downloadStateBackup() {
 els.openBackupDialogBtn?.addEventListener('click', () => {
   if (els.restoreBackupForm) els.restoreBackupForm.reset();
   if (els.staticShowcaseOriginInput && !els.staticShowcaseOriginInput.value.trim()) {
-    els.staticShowcaseOriginInput.value = window.location.protocol === 'https:'
-      ? window.location.origin
-      : 'https://my-showcase.pages.dev';
+    els.staticShowcaseOriginInput.value = today?.publicShowcaseBaseUrl
+      || (window.location.protocol === 'https:' ? window.location.origin : 'https://storm-credit.github.io/pick-showcase');
   }
   els.backupDialog?.showModal();
 });

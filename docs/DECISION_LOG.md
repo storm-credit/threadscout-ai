@@ -627,3 +627,22 @@ Following `Slice P` (PR #40), `pm validate` surfaced `W-SEC-SUPPLY-CHAIN-MISSING
 ### Impact
 
 Resolves `W-SEC-SUPPLY-CHAIN-MISSING` (`dependency_lock_and_rotation: true` in `.pm/readiness.yaml`), updates `K04.md`, `K07.md`, `SECURITY_ARCHITECTURE.md`, `.env.example`, and `DEPLOYMENT_GUIDE.md`, upgrades `.github/workflows/ci.yml` (`gitleaks=PASS` + `npm audit`), and verifies behaviour via `tests/dual-key-rotation-and-supply-chain.test.mjs` (`TC-13`).
+
+---
+
+## 2026-12-22 — Operator Studio Clickable Metric Filters, Demo/Rejected Clutter Auto-Hide & 1-Click Threads Web-Intent Composer (`Slice R`, `D-09`)
+
+### Context
+
+While inspecting the live Operator Studio (`http://127.0.0.1:4173/`) after deploying 4 real Coupang Partners showcase cards (`#003`..`#006`) to `https://storm-credit.github.io/pick-showcase/showcase/`, the owner reported three UX obstacles: (1) top summary counters (`관찰 / 추천 / 근거 확인 / 사람 승인`) did not filter when clicked, (2) two synthetic demo fixtures and two rejected dummy rows inflated `관찰` to `8`, occupied slots `#1`–`#2`, pushed real card `#003` into `#overflow-archive-block`, and auto-opened a fake demo card on desktop, and (3) Step 3 hid the actual post text behind developer jargon (`단일 포스트 본문 복사`, `서버 rev`, `Decision Studio`) without a 1-click button to open the Threads post composer.
+
+### Four options reviewed & selected approach (`docs/implementation/STUDIO_UX_AND_THREADS_PUBLISH_PLAN.md`)
+
+1. **Option 1 (SELECTED):** Pure operator-only `apps/web/studio-inbox-helpers.js` (`403` on `public_showcase`, `200` on `local_dev`/`combined`) + 4 clickable `<button class="metric-filter-btn" aria-pressed="...">` filter pills unified with `#state-filter` (`all | recommended | verification | content | review | approved`) and bottom-nav `검증` + automatic hiding of `synthetic: true` and `rejected` items whenever `>= 1` non-suppressed non-synthetic non-rejected candidate exists (with `예시·거절 N건 숨김 (펴기)` toggle and `selectFirstScreen`-parity `LANE_CONCENTRATION_CAP = 3` `beyond_first_screen`/`lane_concentration`/`lane_cap` promotion up to `<= 5`, leaving demo-only fresh stores unchanged) + replaced English/jargon Studio headers + Step-3 visual **쓰레드에 바로 올리기** preview & fail-closed (`removeAttribute('href')` when unready, `trimEnd()`-only `<= 500` chars & `/^\[광고\]/u` offset-`0` verified) Meta Threads Web-Intent (`https://www.threads.net/intent/post?text=...`) composer keeping `externalPublishingEnabled: false` and `singleRootPostNoReplyToId: true`.
+2. **Option 2:** Mutate server `selectFirstScreen` / delete synthetic rows from `createInitialApplicationState` (breaks backend integration tests expecting `observed === 3` on `2` fixtures + `1` manual row and removes empty-store onboarding).
+3. **Option 3:** Server-side live Meta Graph API `POST /{user_id}/threads` + `reply_to_id` auto-comment chain (blocked by `CLAUDE.md` §§2, 5, 12, sealed `REQ-09`, and Meta App Review prerequisite).
+4. **Option 4:** Unofficial browser DOM scripting against `threads.net` (prohibited by `CLAUDE.md` §12).
+
+### Impact
+
+Adds `apps/web/studio-inbox-helpers.js`, updates `apps/web/{index.html,styles.css,app.js,server.mjs}`, performs verbatim archive split of historical early sections into `docs/archive/IMPLEMENTATION_STATUS_ARCHIVE.md` (`os-state`), documents optional `THREADSCOUT_PUBLIC_SHOWCASE_URL` in `.env.example`, and verifies behaviour via `tests/studio-ux-and-threads-publish.test.mjs` (`TC-14`) and live `360×740` + `1360×860` browser checks.

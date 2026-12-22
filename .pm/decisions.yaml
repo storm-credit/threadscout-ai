@@ -79,3 +79,13 @@
   source_ref: docs/DECISION_LOG.md (2026-12-22 Slice Q 듀얼 키 로테이션 및 공급망 고정 결정)
   reqs: [REQ-10, REQ-12]
   tasks: [T03, T08]
+
+- id: D-09
+  title: '오퍼레이터 스튜디오 상단 4버튼 클릭 필터·비예시 후보 시 예시/거절 기본 숨김·영문 헤더 한국어 정리 및 3단계 Threads Web-Intent 원클릭 발행 컴포저 채택(Slice R)'
+  basis_kind: decision
+  status: accepted
+  decided_by: 오너
+  decided_at: '2026-12-22'
+  source_ref: docs/DECISION_LOG.md (2026-12-22 Slice R 스튜디오 필터 및 쓰레드 원클릭 컴포저 결정)
+  reqs: [REQ-01, REQ-06, REQ-08, REQ-09, REQ-10]
+  tasks: [T05, T09]

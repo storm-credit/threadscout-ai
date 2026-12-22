@@ -8,8 +8,8 @@ clarifications: []
 decided_by: "오너"
 decided_at: "2026-11-27"
 design: ["A01", "A03", "A04", "A20", "A21", "A30", "A40", "A41", "A70", "A81"]
-tests: ["TC-05"]
-test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa"
+tests: ["TC-05", "TC-14"]
+test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa, cb064532b149dae3be2a2f3e56b57bbd6c05d4c6"
 open_issue: "없음"
 changes: []
 generated_by: pm-render
@@ -32,6 +32,7 @@ generated_by: pm-render
 
 - 확정 권한자·일시: `오너` · `2026-11-27`
 - [D-01](../A63.md) 공개 검증 쇼케이스(#NNN) + 단일 루트 포스트 + 쿠팡 파트너스·네이버 쇼핑커넥트 이중 제휴 아키텍처(Option B) 채택 및 비공식 스크래핑 전면 배제 — 상태 `accepted` · 근거 `decision` (`docs/DECISION_LOG.md (2026-11-27 Option B 결정)`)
+- [D-09](../A63.md) 오퍼레이터 스튜디오 상단 4버튼 클릭 필터·비예시 후보 시 예시/거절 기본 숨김·영문 헤더 한국어 정리 및 3단계 Threads Web-Intent 원클릭 발행 컴포저 채택(Slice R) — 상태 `accepted` · 근거 `decision` (`docs/DECISION_LOG.md (2026-12-22 Slice R 스튜디오 필터 및 쓰레드 원클릭 컴포저 결정)`)
 
 ## 4. 설계
 
@@ -60,6 +61,7 @@ generated_by: pm-render
 ## 6. 시험
 
 - [TC-05](../A30.md) 오프셋 0 대가성 고지·원본 쇼핑몰 URL 차단·BS-60 비영리 영구 잠금·닫힌 9필드 /showcase·OG·정적 .zip 검증 — 결과 `pass` · `@a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa` · 시험코드 [tests/static-showcase-and-maos-023.test.mjs](../../../tests/static-showcase-and-maos-023.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
+- [TC-14](../A30.md) 오퍼레이터 스튜디오 상단 4버튼 클릭 필터·비예시 후보 시 예시/거절 기본 숨김·오프셋 0 [광고] 검증 Threads Web-Intent 원클릭 컴포저 및 3종 표면 격리 검증 — 결과 `pass` · `@cb064532b149dae3be2a2f3e56b57bbd6c05d4c6` · 시험코드 [tests/studio-ux-and-threads-publish.test.mjs](../../../tests/studio-ux-and-threads-publish.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 
 ## 7. 운영 전 미결
 
