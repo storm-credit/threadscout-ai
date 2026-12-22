@@ -56,7 +56,8 @@ const OPERATOR_STATIC_ALLOWLIST = new Set([
   ...PUBLIC_SHOWCASE_STATIC_ALLOWLIST,
   '/apps/web/index.html',
   '/apps/web/styles.css',
-  '/apps/web/app.js'
+  '/apps/web/app.js',
+  '/apps/web/scout-batch-parser.js'
 ]);
 
 const CONTENT_SECURITY_POLICY = [

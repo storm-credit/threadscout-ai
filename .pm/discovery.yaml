@@ -229,3 +229,40 @@ brainstorms:
         cons: 'Spike 0 계약 하네스·도구 브로커·프롬프트 버전 추적·펜스 경계가 모두 소실된다.'
         risk_or_cost: '회귀 안전망 손실.'
     reqs: [REQ-02]
+  - id: BS-04
+    topic: 웹 스튜디오 Scout 6신호 일괄 관찰 선별 UI 진입 구조 및 Windows LF 정규화 (Slice P)
+    need_ref: N-TRIAGE
+    decision_ref: D-07
+    status: selected
+    selected: OPT-1
+    criteria:
+      - A21.md 최상위 진입점 4개 이하 IA 준수 및 360x740 모바일 첫 화면 폴드 보존
+      - 비개발자 오너의 줄바꿈(|) 붙여넣기 편의성과 fail-closed 프로토타입 오염·권한 플래그 차단
+      - 선별 등록·중복 억제·기준 미달 탈락 사유의 시각적 즉시 확인 및 원클릭 검수 연결성
+      - Windows git checkout 시 .pm/ 해시 드리프트(E-DRIFT) 영구 방지
+    options:
+      - id: OPT-1
+        title: '빠른 등록 모달 내 2탭 세그먼트 전환(단일 빠른 등록 ⇄ Scout 일괄 관찰 선별) + 6신호 기준 스트립 + 3분류 결과 보드 + .gitattributes(eol=lf)'
+        summary: '#candidate-dialog 내부에 role=tablist 세그먼트 탭과 순수 fail-closed 파서(scout-batch-parser.js)를 두고 3분류 결과 보드에서 바로 1단계 스튜디오로 점프하며 .gitattributes로 LF를 고정한다.'
+        pros: '360px 상단 데스크 높이를 0px 늘리면서 줄바꿈·JSON 이중 입력, 원클릭 검수 점프, Windows LF 정합성을 한 번에 해결한다.'
+        cons: '모달 내 탭 전환 상태와 표면별 정적 파일 허용목록(public_showcase 403 차단) 검증이 필요하다.'
+        risk_or_cost: '외부 비용 0원, 당일 모바일·데스크톱 실브라우저 검증 완결.'
+      - id: OPT-2
+        title: '상단 액션 데스크(.desk-cta)에 3번째 모달 버튼을 별도 추가'
+        summary: '제품 직접 추가·백업 버튼 옆에 별도 일괄 선별 버튼을 나란히 배치한다.'
+        pros: '모달이 완전히 분리된다.'
+        cons: '360px 폭에서 상단 버튼 줄바꿈이 발생해 첫 후보 카드가 모바일 폴드 아래로 밀린다.'
+        risk_or_cost: '모바일 인체공학 저하.'
+      - id: OPT-3
+        title: '하단 내비게이션에 6번째 발굴 전용 탭 신설'
+        summary: '모바일 하단 탭바를 6개로 늘려 별도 화면을 만든다.'
+        pros: '독립 화면 공간이 넓다.'
+        cons: 'A21.md 최상위 진입점 4개 이하 규칙과 5탭 터치 폭 바닥선을 위반한다.'
+        risk_or_cost: '기존 IA·회귀 시험 충돌.'
+      - id: OPT-4
+        title: '백업·설정 모달 안의 JSON 전용 텍스트 상자'
+        summary: '백업 다이얼로그 하단에 원시 JSON 배열만 붙여넣게 한다.'
+        pros: '구현 코드가 가장 짧다.'
+        cons: '사람이 매번 JSON 괄호·따옴표를 맞춰야 해 일일 45분 운영 리듬에 부적합하다.'
+        risk_or_cost: '실사용성 미달.'
+    reqs: [REQ-01, REQ-02]

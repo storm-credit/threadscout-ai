@@ -589,3 +589,22 @@ Following deep inspection of `packages/orchestra` vs `apps/web` (`orchestra_deep
 ### Impact
 
 Amends `CLAUDE.md` §7, `MASTER_SPEC.md`, `AGENT_CONTRACTS.md` v2, `DESIGN_FREEZE.md`, and `.pm/` (`CHG-01`, `REQ-02`, `D-06`, `BS-03`, `TC-01`); removes hardcoded `6`-agent assertions across runtime, backup validator, and `check-governance-and-floor.mjs` (enforcing elastic count with per-node `<= 5` tools + mandatory `agent-vs-skill.md` `boundaryBasis`); cuts full-run specialist invocations from `6 -> 4` and `prepare_for_approval` from `4 -> 3`; and opens offline batch triage (`run_scout_intake`) over `POST /api/commands`.
+
+---
+
+## 2026-12-22 — Wire `Scout` 6-Signal Batch Intake into Web Studio UI & Lock LF Line Endings via `.gitattributes` (`Slice P`, `D-07`)
+
+### Context
+
+Following `Slice O` (PR #39), `run_scout_intake` was active on `POST /api/commands`, and the owner requested proceeding with the recommended small-batch slice (`"네제안대로 진행"`) rather than bundling unrelated tracks. In addition, Windows `core.autocrlf=true` checkouts converted `.pm/plan.yaml` and `.pm/derived/schedule.yaml` from LF to CRLF on disk, causing `pm validate` to report `E-DRIFT` until re-normalized.
+
+### Four options reviewed & selected approach (`docs/implementation/SCOUT_BATCH_INTAKE_UI_PLAN.md`)
+
+1. **Option 1 (SELECTED):** Segmented 2-tab `#candidate-dialog` (`단일 제품 빠른 등록` ⇄ `Scout 일괄 관찰 선별`, preserving `A21.md` `<= 4` top-level IA and `0px` extra header height above the `360×740` mobile fold) + visual 6-signal gate meter strip + pure fail-closed `apps/web/scout-batch-parser.js` (human `|`-delimited lines and strict JSON array with `__proto__`/`constructor`/`prototype` key rejection and privilege-key stripping) + 3-bucket visual triage receipt (`선별 등록` / `중복 억제` / `기준 미달 탈락`) with 1-tap studio jump + `.gitattributes` (`* text=auto eol=lf`).
+2. **Option 2:** Add a 3rd CTA button to `.desk-cta` (crowds `360px` header and risks pushing the first inbox card toward the fold).
+3. **Option 3:** Add a 6th mobile bottom-navigation tab (violates `A21.md` `<= 4` top-level IA and the 5-destination nav contract).
+4. **Option 4:** Raw JSON-only textarea inside Settings/Backup dialog (poor operator ergonomics).
+
+### Impact
+
+Adds `.gitattributes` (`eol=lf`), `apps/web/scout-batch-parser.js` (allowlisted only on `OPERATOR_STATIC_ALLOWLIST`, `403` on `public_showcase`), segmented `#capture-tab-manual` / `#capture-tab-scout` modal UI, `'Scout 발굴 후보'` card/workspace provenance badges, and `tests/scout-batch-intake-ui.test.mjs` (`TC-12`), verified live in `browser` at `360×740` mobile and `1440×900` desktop (`0` console/page errors, `#001` showcase approval end-to-end).
