@@ -32,6 +32,7 @@ import {
   computeWorkingConsumedApprovalHashes,
   createEmptySafetyLedger
 } from '../../core/src/state-backup-service.mjs';
+import { AGENT_REGISTRY, SPECIALIST_AGENTS } from '../../orchestra/src/agent-registry.mjs';
 import { sha256 } from '../../orchestra/src/versioning.mjs';
 
 /**
@@ -663,7 +664,8 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     const state = {
       version: APPLICATION_STATE_VERSION,
       updatedAt: meta.updatedAt || nowIso(this.clock),
-      fixedAgentCount: 6,
+      fixedAgentCount: AGENT_REGISTRY.length,
+      specialistCount: SPECIALIST_AGENTS.length,
       externalPublishingEnabled: false,
       nextCardNumber,
       candidates,
@@ -1073,7 +1075,8 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
     const mirror = {
       version: APPLICATION_STATE_VERSION,
       externalPublishingEnabled: false,
-      fixedAgentCount: 6,
+      fixedAgentCount: AGENT_REGISTRY.length,
+      specialistCount: SPECIALIST_AGENTS.length,
       nextCardNumber: Math.max(
         Number(nextCardRow?.value ?? 0),
         Number(safetyLedger.monotonicNextCardNumber ?? 0) || 0,
@@ -1144,6 +1147,12 @@ export class SqliteApplicationStore extends SuppressionApplicationStore {
       ...(parsedEntry.duplicateAssessment ? { duplicateAssessment: parsedEntry.duplicateAssessment } : {}),
       ...(parsedEntry.pipelineStatus ? { pipelineStatus: parsedEntry.pipelineStatus } : {}),
       ...(Array.isArray(parsedEntry.completedStages) ? { completedStages: [...parsedEntry.completedStages] } : {}),
+      ...(Number.isInteger(parsedEntry.acceptedCount) ? { acceptedCount: parsedEntry.acceptedCount } : {}),
+      ...(Number.isInteger(parsedEntry.rejectedCount) ? { rejectedCount: parsedEntry.rejectedCount } : {}),
+      ...(Number.isInteger(parsedEntry.suppressedDuplicateCount) ? { suppressedDuplicateCount: parsedEntry.suppressedDuplicateCount } : {}),
+      ...(Array.isArray(parsedEntry.acceptedCandidateIds) ? { acceptedCandidateIds: [...parsedEntry.acceptedCandidateIds] } : {}),
+      ...(Array.isArray(parsedEntry.rejectedItems) ? { rejectedItems: structuredClone(parsedEntry.rejectedItems) } : {}),
+      ...(Array.isArray(parsedEntry.suppressedDuplicates) ? { suppressedDuplicates: structuredClone(parsedEntry.suppressedDuplicates) } : {}),
       idempotentReplay: true,
       today: await this.readToday()
     };

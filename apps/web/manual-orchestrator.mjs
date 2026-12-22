@@ -1,10 +1,17 @@
-import { AGENT_IDS, AGENT_REGISTRY, getAgentById, validateAgentRegistry } from '../../packages/orchestra/src/agent-registry.mjs';
+import {
+  AGENT_IDS,
+  SPECIALIST_AGENTS,
+  getAgentById,
+  validateAgentRegistry
+} from '../../packages/orchestra/src/agent-registry.mjs';
 import { sha256 } from '../../packages/orchestra/src/versioning.mjs';
 import { ApplicationCommandError } from './application-state.mjs';
 
 const SPECIALIST_BY_COMMAND = Object.freeze({
+  run_scout_intake: AGENT_IDS.SCOUT,
   request_verification: AGENT_IDS.VERIFIER,
-  request_strategies: AGENT_IDS.STRATEGIST,
+  request_copy_bundle: AGENT_IDS.WRITER,
+  request_strategies: AGENT_IDS.WRITER,
   request_drafts: AGENT_IDS.WRITER,
   run_guardian: AGENT_IDS.GUARDIAN
 });
@@ -12,7 +19,6 @@ const SPECIALIST_BY_COMMAND = Object.freeze({
 const PIPELINE_SPECIALISTS_BY_COMMAND = Object.freeze({
   prepare_for_approval: Object.freeze([
     AGENT_IDS.VERIFIER,
-    AGENT_IDS.STRATEGIST,
     AGENT_IDS.WRITER,
     AGENT_IDS.GUARDIAN
   ])
@@ -20,9 +26,6 @@ const PIPELINE_SPECIALISTS_BY_COMMAND = Object.freeze({
 
 // AT-14 suppression commands are owner decisions, not specialist dispatch, so they route
 // orchestrator -> human_approval -> orchestrator exactly as review and duplicate resolution do.
-// Registering them here is required: an unregistered command is rejected as
-// `orchestrator_command_unknown`, which is the constitution's "only Orchestrator delegates" rule
-// doing its job.
 const HUMAN_COMMANDS = new Set([
   'review_decision',
   'resolve_duplicate',
@@ -58,6 +61,7 @@ function allowedStates(command) {
   return {
     request_verification: new Set(['verification_needed', 'evidence_partial', 'evidence_ready', 'strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'approved', 'stale', 'blocked']),
     prepare_for_approval: new Set(['verification_needed', 'evidence_partial', 'evidence_ready', 'strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'approved', 'stale', 'blocked']),
+    request_copy_bundle: new Set(['evidence_ready', 'evidence_partial', 'strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'stale']),
     request_strategies: new Set(['evidence_ready', 'evidence_partial', 'stale']),
     request_drafts: new Set(['strategy_ready', 'draft_ready', 'guardian_revise', 'guardian_pass', 'stale']),
     run_guardian: new Set(['draft_ready', 'guardian_revise', 'stale'])
@@ -82,8 +86,8 @@ function validateCommandAndRegistry(command) {
   }
 
   const registry = validateAgentRegistry();
-  if (!registry.ok || AGENT_REGISTRY.length !== 6) {
-    throw new ApplicationCommandError('Fixed six-agent registry is invalid.', {
+  if (!registry.ok || SPECIALIST_AGENTS.length < 1) {
+    throw new ApplicationCommandError('Boundary-governed orchestra registry is invalid.', {
       code: 'agent_registry_invalid',
       statusCode: 500,
       details: { errors: registry.errors }
@@ -106,6 +110,10 @@ function validateCommandAndRegistry(command) {
 }
 
 function validateCandidateRouteEligibility(command, today, request, primarySpecialistId) {
+  if (command === 'run_scout_intake') {
+    return null;
+  }
+
   const candidate = candidateFromToday(today, request.candidateId);
   if (!candidate) {
     throw new ApplicationCommandError('Candidate not found for specialist dispatch.', { code: 'not_found', statusCode: 404 });
@@ -124,7 +132,7 @@ function validateCandidateRouteEligibility(command, today, request, primarySpeci
   }
 
   if (
-    command === 'request_strategies'
+    (command === 'request_strategies' || command === 'request_copy_bundle')
     && (
       !['verified', 'limited'].includes(candidate.verifierDecision)
       || ['block', 'verify_more'].includes(candidate.issueRouteOutcome)

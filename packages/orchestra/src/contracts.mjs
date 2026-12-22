@@ -4,7 +4,6 @@ export const ARTIFACT_TYPES = Object.freeze({
   RUN_PLAN: 'run_plan',
   CANDIDATE_SET: 'candidate_set',
   EVIDENCE_PACKET: 'evidence_packet',
-  CONTENT_BRIEF: 'content_brief',
   DRAFT_BUNDLE: 'draft_bundle',
   REVIEW_REPORT: 'review_report'
 });
@@ -13,7 +12,6 @@ const OUTPUT_TYPE_BY_AGENT = Object.freeze({
   [AGENT_IDS.ORCHESTRATOR]: ARTIFACT_TYPES.RUN_PLAN,
   [AGENT_IDS.SCOUT]: ARTIFACT_TYPES.CANDIDATE_SET,
   [AGENT_IDS.VERIFIER]: ARTIFACT_TYPES.EVIDENCE_PACKET,
-  [AGENT_IDS.STRATEGIST]: ARTIFACT_TYPES.CONTENT_BRIEF,
   [AGENT_IDS.WRITER]: ARTIFACT_TYPES.DRAFT_BUNDLE,
   [AGENT_IDS.GUARDIAN]: ARTIFACT_TYPES.REVIEW_REPORT
 });
@@ -93,19 +91,30 @@ export function validateAgentArtifact(agentId, artifact) {
     if (!isNonEmptyString(artifact.mediaRights)) errors.push('Verifier evidence_packet requires mediaRights.');
   }
 
-  if (agentId === AGENT_IDS.STRATEGIST) {
-    if (!Array.isArray(artifact.angles) || artifact.angles.length !== 4) {
-      errors.push('Strategist content_brief must define exactly four distinct angles.');
-    } else if (new Set(artifact.angles.map((angle) => angle.id)).size !== 4) {
-      errors.push('Strategist angle IDs must be unique.');
-    }
-  }
-
   if (agentId === AGENT_IDS.WRITER) {
+    const normAngleField = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!Array.isArray(artifact.angles) || artifact.angles.length !== 4) {
+      errors.push('Writer draft_bundle must define exactly four distinct angles.');
+    } else {
+      if (new Set(artifact.angles.map((angle) => angle?.id)).size !== 4) {
+        errors.push('Writer angle IDs must be unique.');
+      }
+      if (new Set(artifact.angles.map((angle) => normAngleField(angle?.goal)).filter(Boolean)).size !== 4) {
+        errors.push('Writer angle goals must be four distinct reader jobs, not copies.');
+      }
+      if (new Set(artifact.angles.map((angle) => normAngleField(angle?.hook)).filter(Boolean)).size !== 4) {
+        errors.push('Writer angle hooks must be four distinct hooks, not copies.');
+      }
+    }
     if (!Array.isArray(artifact.drafts) || artifact.drafts.length !== 4) {
       errors.push('Writer draft_bundle must contain exactly four drafts.');
-    } else if (new Set(artifact.drafts.map((draft) => draft.angleId)).size !== 4) {
+    } else if (new Set(artifact.drafts.map((draft) => draft?.angleId)).size !== 4) {
       errors.push('Writer drafts must map to four distinct strategy angles.');
+    } else if (Array.isArray(artifact.angles) && artifact.angles.length === 4) {
+      const angleIds = new Set(artifact.angles.map((angle) => angle?.id));
+      if (artifact.drafts.some((draft) => !angleIds.has(draft?.angleId))) {
+        errors.push('Writer draft angleIds must match the four angles in draft_bundle.');
+      }
     }
   }
 

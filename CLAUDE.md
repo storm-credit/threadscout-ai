@@ -26,12 +26,12 @@ No post may be published without explicit human approval. Guardian `pass` is req
 - Exact product identity (`exact / likely / substitute / unresolved`), claim sources, timestamps, media rights, and public-event context remain independent axes; hashes prove lineage consistency, not factual truth.
 - Public visibility of text/media never implies collection, republication, or commercial reuse rights.
 
-## 7. Fixed six-agent orchestra
-Exactly six runtime agents exist: `orchestrator`, `scout`, `verifier`, `strategist`, `writer`, and `guardian` (enforced in `agent-registry.mjs`).
-- No seventh, dynamic, removed, merged, renamed, or split agent without explicit owner approval, four-option review, decision-log entry, and contract tests.
-- There is no dedicated price or affiliate-yield agent; volatile price/stock/seller snapshots belong to `verifier`, and commission/ROI math belongs to deterministic services.
-- Only `orchestrator` delegates; specialists return structured artifacts to `orchestrator`; Guardian `block` decisions cannot be bypassed.
-- Scheduler, publisher, metrics, audit, source adapters, evidence store, media registry, affiliate/ROI mapper, and public showcase projector remain deterministic non-agent services.
+## 7. Boundary-governed orchestra
+Total specialist count is elastic (no hardcoded `6`-agent cap); every node is bounded to `<= 5` tools (`agent-registry.mjs`).
+- `orchestrator` is a deterministic hub router (`0` model choices); active specialists (`scout`, `verifier`, `writer`, `guardian`) each require a `rules/agent-vs-skill.md` boundary, owner approval, four-option review, decision-log entry, and contract tests to add, merge, or retire.
+- No dedicated price or viewpoint-only strategy agent: `verifier` owns price/stock/seller snapshots, `writer` owns unified 4-angle + 4-draft copy, and commission/ROI math belongs to deterministic services.
+- Only `orchestrator` delegates (`no sibling mesh`); specialists return structured artifacts to `orchestrator`; `guardian_gate` / `guardian` `block` decisions cannot be bypassed.
+- Scheduler, publisher, metrics, audit, source adapters, evidence store, media registry, affiliate/ROI mapper, 16-rule `guardian_gate`, and public showcase projector remain deterministic non-agent services.
 
 ## 8. Handoff rule
 Follow `docs/spec/AGENT_HANDOFFS.md`: specialists never call peers directly; downstream factual claims come solely from the `verifier` evidence packet; every handoff binds immutable input versions; upstream mutations mark downstream artifacts and approvals `stale` (enforced in Spike 0 / C-slice store); Guardian returns structured findings rather than rewriting copy.

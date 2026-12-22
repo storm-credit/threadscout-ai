@@ -26,7 +26,7 @@ Code stays frozen until a separate implementation request explicitly starts a bo
 - mobile-first responsive web v1 delivery platform
 - desktop support and PWA-ready/non-authoritative boundary
 - native-app evidence-based revisit gate
-- fixed six-agent roster; no price agent
+- boundary-governed elastic orchestra (`<= 5` tools per node, deterministic `orchestrator` router, `writer` merging viewpoint-only `strategist`, no price agent)
 - deterministic services and irreversible-action boundaries
 - canonical end-to-end flow
 - agent inputs/outputs/tool boundaries

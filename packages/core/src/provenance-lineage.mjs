@@ -102,13 +102,13 @@ export function buildCandidateProvenance(
       });
 
   const strategies = candidate.strategies;
-  const strategistAgentId = strategies?.agentId ?? 'strategist';
+  const strategistAgentId = strategies?.agentId ?? 'writer';
   const strategistDigest = strategies?.angles?.length === 4 ? sha256(strategies).slice(0, 16) : null;
 
   const strategistStage = strategies?.angles?.length === 4
     ? Object.freeze({
         stage: 'strategist',
-        labelKo: '3. Strategist 4관점 설계',
+        labelKo: '3. Writer 4관점 전략 설계',
         present: true,
         status: 'ok',
         agentId: strategistAgentId,
@@ -116,15 +116,15 @@ export function buildCandidateProvenance(
         evidenceObservedAt: strategies.evidenceObservedAt ?? null,
         angleCount: strategies.angles.length,
         claimRefs: Object.freeze([...(strategies.evidenceClaimIds ?? [])]),
-        promptVersion: (strategies.promptVersion ?? manifest.promptHashes?.[strategistAgentId] ?? '').slice(0, 16) || null,
-        schemaVersion: (strategies.schemaVersion ?? manifest.schemaHashes?.[strategistAgentId] ?? '').slice(0, 16) || null,
+        promptVersion: (strategies.promptVersion ?? manifest.promptHashes?.[strategistAgentId] ?? manifest.promptHashes?.writer ?? '').slice(0, 16) || null,
+        schemaVersion: (strategies.schemaVersion ?? manifest.schemaHashes?.[strategistAgentId] ?? manifest.schemaHashes?.writer ?? '').slice(0, 16) || null,
         configVersion,
         inputDigest: verifierDigest,
         digest: strategistDigest
       })
     : Object.freeze({
         stage: 'strategist',
-        labelKo: '3. Strategist 4관점 설계',
+        labelKo: '3. Writer 4관점 전략 설계',
         present: false,
         status: 'pending'
       });

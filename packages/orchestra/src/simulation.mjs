@@ -1,4 +1,4 @@
-import { AGENT_IDS, AGENT_REGISTRY } from './agent-registry.mjs';
+import { AGENT_IDS, SPECIALIST_AGENTS } from './agent-registry.mjs';
 import { ARTIFACT_TYPES, validateAgentArtifact } from './contracts.mjs';
 import { validateArtifactSchema } from './schemas.mjs';
 import { scoreSinbakCandidate } from './niche-profile.mjs';
@@ -45,16 +45,9 @@ function buildCandidate() {
   return { ...base, ...scoreSinbakCandidate(base), synthetic: true };
 }
 
-function artifactsFor(runId) {
+function specialistArtifactsFor(runId) {
   const candidate = buildCandidate();
   return {
-    [AGENT_IDS.ORCHESTRATOR]: envelope(ARTIFACT_TYPES.RUN_PLAN, runId, {
-      objective: '실용 신박템 한 개를 발굴해 검증된 Threads 초안 네 개와 로컬 승인 대기열 기록을 만든다.',
-      nicheId: 'sinbak-items',
-      constraints: ['고정 여섯 에이전트', '검증되지 않은 체험 표현 금지', '외부 게시 금지'],
-      successCriteria: ['후보 점수 70점 이상', '초안 네 개', 'Guardian pass', '사람 승인 후 로컬 큐'],
-      stopConditions: ['제품 불일치', '미디어 권리 미확인', 'Guardian block', '호출 한도 도달']
-    }),
     [AGENT_IDS.SCOUT]: envelope(ARTIFACT_TYPES.CANDIDATE_SET, runId, {
       nicheId: 'sinbak-items',
       candidates: [{
@@ -102,7 +95,7 @@ function artifactsFor(runId) {
       },
       blockers: []
     }),
-    [AGENT_IDS.STRATEGIST]: envelope(ARTIFACT_TYPES.CONTENT_BRIEF, runId, {
+    [AGENT_IDS.WRITER]: envelope(ARTIFACT_TYPES.DRAFT_BUNDLE, runId, {
       audience: '설거지할 때 상판과 옷으로 튀는 물이 불편한 가정',
       coreValue: '접이식 구조와 물튐 전후 차이를 짧게 보여 주는 실용 신박템',
       cta: '정확한 크기와 설치 가능한 싱크대 구조를 확인하게 한다.',
@@ -111,9 +104,7 @@ function artifactsFor(runId) {
         { id: 'mechanism-demo', goal: '구조 시연', hook: '펼치면 막고 접으면 사라짐', proof: 'claim-foldable', limitation: '실제 크기 확인' },
         { id: 'buying-checklist', goal: '구매 판단', hook: '비슷해 보여도 확인할 게 세 가지', proof: 'claim-foldable', limitation: '모델·옵션·판매자 일치 확인' },
         { id: 'honest-fit', goal: '적합 대상', hook: '모든 싱크대에 필요한 건 아님', proof: 'claim-demo', limitation: '벽 높이와 수전 위치에 따라 효용 차이' }
-      ]
-    }),
-    [AGENT_IDS.WRITER]: envelope(ARTIFACT_TYPES.DRAFT_BUNDLE, runId, {
+      ],
       drafts: [
         {
           angleId: 'problem-result',
@@ -157,16 +148,17 @@ function artifactsFor(runId) {
 }
 
 export function runSinbakFixtureSimulation({ humanDecision = 'approved', actor = 'fixture-user' } = {}) {
-  const plan = createOrchestraPlan({ objective: '실용 신박템 한 개를 끝까지 처리하는 고정 여섯 에이전트 시뮬레이션' });
+  const plan = createOrchestraPlan({ objective: '실용 신박템 한 개를 끝까지 처리하는 경계 기반 오케스트라 시뮬레이션' });
   let run = createRunState(plan, 'run-sinbak-fixture-001');
-  const artifacts = artifactsFor(run.runId);
+  assertArtifact(AGENT_IDS.ORCHESTRATOR, run.artifacts.run_plan);
+  const artifacts = specialistArtifactsFor(run.runId);
 
-  for (const agent of AGENT_REGISTRY) {
+  for (const specialist of SPECIALIST_AGENTS) {
     const current = getCurrentStage(run);
-    if (current?.assignedTo !== agent.id) throw new Error(`Expected ${agent.id}, received ${current?.assignedTo ?? 'none'}.`);
-    const artifact = artifacts[agent.id];
-    assertArtifact(agent.id, artifact);
-    run = submitAgentArtifact(run, agent.id, artifact);
+    if (current?.assignedTo !== specialist.id) throw new Error(`Expected ${specialist.id}, received ${current?.assignedTo ?? 'none'}.`);
+    const artifact = artifacts[specialist.id];
+    assertArtifact(specialist.id, artifact);
+    run = submitAgentArtifact(run, specialist.id, artifact);
   }
 
   run = recordHumanDecision(run, humanDecision, actor);

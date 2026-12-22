@@ -1,6 +1,7 @@
 import { AGENT_IDS } from './agent-registry.mjs';
 
 const string = (extra = {}) => ({ type: 'string', minLength: 1, ...extra });
+const allowEmptyString = (extra = {}) => ({ type: 'string', ...extra });
 const array = (items, extra = {}) => ({ type: 'array', items, ...extra });
 const object = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
 
@@ -10,7 +11,7 @@ export const AGENT_OUTPUT_SCHEMAS = Object.freeze({
     runId: string(),
     createdAt: string(),
     objective: string(),
-    nicheId: string({ enum: ['sinbak-items'] }),
+    nicheId: string(),
     constraints: array(string(), { minItems: 1 }),
     successCriteria: array(string(), { minItems: 1 }),
     stopConditions: array(string(), { minItems: 1 })
@@ -19,7 +20,7 @@ export const AGENT_OUTPUT_SCHEMAS = Object.freeze({
     type: string({ enum: ['candidate_set'] }),
     runId: string(),
     createdAt: string(),
-    nicheId: string({ enum: ['sinbak-items'] }),
+    nicheId: string(),
     candidates: array(object({
       id: string(),
       name: string(),
@@ -48,25 +49,29 @@ export const AGENT_OUTPUT_SCHEMAS = Object.freeze({
     }),
     blockers: array(string())
   }),
-  [AGENT_IDS.STRATEGIST]: object({
-    type: string({ enum: ['content_brief'] }),
+  [AGENT_IDS.WRITER]: object({
+    type: string({ enum: ['draft_bundle'] }),
     runId: string(),
     createdAt: string(),
     audience: string(),
     coreValue: string(),
     cta: string(),
-    angles: array(object({ id: string(), goal: string(), hook: string(), proof: string(), limitation: string() }), { minItems: 4, maxItems: 4 })
-  }),
-  [AGENT_IDS.WRITER]: object({
-    type: string({ enum: ['draft_bundle'] }),
-    runId: string(),
-    createdAt: string(),
+    angles: array(object({
+      id: string(),
+      goal: string(),
+      hook: string(),
+      proof: string(),
+      limitation: string()
+    }), { minItems: 4, maxItems: 4 }),
     drafts: array(object({
+      id: string(),
+      draft_id: string(),
       angleId: string(),
       text: string(),
       claimIds: array(string()),
-      disclosure: string()
-    }), { minItems: 4, maxItems: 4 })
+      disclosure: allowEmptyString(),
+      tone: string({ enum: ['polite', 'plain'] })
+    }, ['angleId', 'text', 'claimIds', 'disclosure']), { minItems: 4, maxItems: 4 })
   }),
   [AGENT_IDS.GUARDIAN]: object({
     type: string({ enum: ['review_report'] }),
@@ -133,11 +138,30 @@ export function validateArtifactSchema(agentId, artifact) {
   const errors = [];
   validateNode(schema, artifact, '$', errors);
 
-  if (agentId === AGENT_IDS.STRATEGIST && Array.isArray(artifact?.angles)) {
-    if (new Set(artifact.angles.map((angle) => angle.id)).size !== artifact.angles.length) errors.push('$.angles ids must be unique.');
-  }
-  if (agentId === AGENT_IDS.WRITER && Array.isArray(artifact?.drafts)) {
-    if (new Set(artifact.drafts.map((draft) => draft.angleId)).size !== artifact.drafts.length) errors.push('$.drafts angleIds must be unique.');
+  if (agentId === AGENT_IDS.WRITER) {
+    const normField = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (Array.isArray(artifact?.angles)) {
+      if (new Set(artifact.angles.map((angle) => angle?.id)).size !== artifact.angles.length) {
+        errors.push('$.angles ids must be unique.');
+      }
+      if (new Set(artifact.angles.map((angle) => normField(angle?.goal)).filter(Boolean)).size !== artifact.angles.length) {
+        errors.push('$.angles goals must be distinct.');
+      }
+      if (new Set(artifact.angles.map((angle) => normField(angle?.hook)).filter(Boolean)).size !== artifact.angles.length) {
+        errors.push('$.angles hooks must be distinct.');
+      }
+    }
+    if (Array.isArray(artifact?.drafts)) {
+      if (new Set(artifact.drafts.map((draft) => draft?.angleId)).size !== artifact.drafts.length) {
+        errors.push('$.drafts angleIds must be unique.');
+      }
+      if (Array.isArray(artifact?.angles) && artifact.angles.length === 4) {
+        const angleIdSet = new Set(artifact.angles.map((angle) => angle?.id));
+        if (artifact.drafts.some((draft) => !angleIdSet.has(draft?.angleId))) {
+          errors.push('$.drafts angleIds must match $.angles ids 1:1.');
+        }
+      }
+    }
   }
 
   return { ok: errors.length === 0, errors };

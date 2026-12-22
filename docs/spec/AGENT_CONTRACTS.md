@@ -1,6 +1,6 @@
-# Fixed Six-Agent Contracts v1
+# Boundary-Governed Agent Contracts v2
 
-All agents are stateless from the perspective of authority: they receive explicit artifacts and return explicit artifacts. The Orchestrator owns run state.
+All specialists are stateless from the perspective of authority: they receive explicit artifacts and return explicit artifacts (`<= 5` tools per node, mandatory `rules/agent-vs-skill.md` boundary, zero hardcoded total-agent cap). The deterministic `Orchestrator` controller owns run state (`0` model choices).
 
 ## Shared contract rules
 
@@ -130,68 +130,29 @@ Approved listing, cross-source, rights, and commerce tools. Read-only.
 
 Conflicting primary evidence, unresolved identity required for exact claim, rights unresolved for proposed media, unsupported sensitive claim.
 
-## 4. Content Strategist
+## 4. Angle & Copy Writer (unified 4-angle strategy + 4-draft copy)
 
 ### Input
 
-`evidence_packet` + account/content policy.
-
-### Output
-
-`content_brief`
-
-Exactly four `angle` objects. Each contains:
-- angle_id
-- reader_job
-- core_value
-- hook_logic
-- allowed_claims[]
-- prohibited_implications[]
-- media_plan
-- CTA
-- disclosure_requirement
-- issue_reference_rule when relevant
-- differentiation_reason
-
-### Tools
-
-No new research. May use deterministic duplicate/history lookup.
-
-### Hard stops
-
-Insufficient reader value, four angles not meaningfully distinct, required claim not supported.
-
-## 5. Threads Writer
-
-### Input
-
-`content_brief` + `evidence_packet`.
+`evidence_packet` + account/content policy + performance/tone guidance.
 
 ### Output
 
 `draft_bundle`
 
-Exactly four drafts mapped to four angle IDs. Each contains:
-- draft_id
-- angle_id
-- hook
-- body
-- CTA
-- disclosure
-- claim_refs[]
-- media_ref or null
-- first_hand_language_used boolean
-- issue_wording_class or null
+Contains both:
+1. Exactly four distinct `angles[]` (`id`, `goal`, `hook`, `proof`, `limitation`) grounded solely in `evidence_packet` claim IDs.
+2. Exactly four `drafts[]` mapped 1:1 to `angles[]` (`draft_id`, `angleId`, `text`, `disclosure`, `claimIds`, `tone`).
 
 ### Tools
 
-No web/search/listing tools. May use deterministic style guide and duplicate checker.
+Read-only verified evidence, account rules, performance summary, and tone examples (`4` tools `<= 5`). No web/search/listing or publishing tools.
 
 ### Hard stops
 
-Missing disclosure instruction, evidence conflict, unsupported factual wording, inability to preserve angle distinction.
+Insufficient reader value, four angles not meaningfully distinct, missing disclosure instruction, evidence conflict, or unsupported factual wording.
 
-## 6. Integrity Guardian
+## 5. Integrity Guardian (paired with deterministic `guardian_gate`)
 
 ### Input
 
@@ -231,4 +192,4 @@ Guardian cannot silently rewrite content and no human approval can override a `b
 - Guardian: re-runs only after changed draft/evidence
 - total specialist calls: default max 12 per run
 
-Exceeded budgets cause escalation, not a seventh agent.
+Exceeded budgets cause human escalation rather than ad-hoc runtime agent spawning.

@@ -8,7 +8,11 @@ import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_REGISTRY, validateAgentRegistry } from '../packages/orchestra/src/agent-registry.mjs';
+import {
+  AGENT_REGISTRY,
+  VALID_AGENT_BOUNDARY_BASES,
+  validateAgentRegistry
+} from '../packages/orchestra/src/agent-registry.mjs';
 
 export const ROOT_MAX_LINES = 200;
 export const ROOT_DEFAULT_MAX_BYTES = 16 * 1024;
@@ -351,32 +355,70 @@ export function evaluateActiveStateGovernance({ content = '', fileName = 'docs/I
 }
 
 /**
- * Pure 6-agent roster & `<= 5` local action-space evaluator (`DESIGN_CI_SPEC.md` §8 & `CLAUDE.md` §§7, 21).
+ * Pure elastic boundary-governed roster & `<= 5` local action-space evaluator
+ * (`CLAUDE.md` §§7, 21 — no hardcoded 6-agent count; enforces deterministic controller,
+ * per-node `<= 5` tools, zero price agent, and mandatory `agent-vs-skill.md` boundaryBasis).
  */
 export function evaluateAgentActionSpace({
   registry = AGENT_REGISTRY,
-  validation = validateAgentRegistry()
+  validation = null
 } = {}) {
+  const effectiveValidation = validation ?? validateAgentRegistry(registry);
   const errors = [];
-  if (!validation?.ok) {
-    errors.push(...(validation?.errors ?? ['Agent registry validation failed.']));
+  if (!effectiveValidation?.ok) {
+    errors.push(...(effectiveValidation?.errors ?? ['Agent registry validation failed.']));
   }
-  if (!Array.isArray(registry) || registry.length !== 6) {
-    errors.push(`Expected exactly 6 agents, got ${Array.isArray(registry) ? registry.length : 0}.`);
+  if (!Array.isArray(registry) || registry.length < 2) {
+    errors.push(`Expected 1 deterministic controller and >= 1 specialist, got ${Array.isArray(registry) ? registry.length : 0}.`);
   }
+  const validBasisSet = new Set(VALID_AGENT_BOUNDARY_BASES);
+  const controllers = (registry ?? []).filter((a) => a?.kind === 'controller');
+  const specialists = (registry ?? []).filter((a) => a?.kind === 'specialist');
+  if (controllers.length !== 1) {
+    errors.push(`Expected exactly 1 deterministic controller, got ${controllers.length}.`);
+  } else if (controllers[0].decisionMode !== 'deterministic_router' || controllers[0].modelChoices !== 0) {
+    errors.push('Controller must declare decisionMode="deterministic_router" and modelChoices=0.');
+  }
+  if (specialists.length < 1) {
+    errors.push('Expected at least 1 boundary-justified specialist.');
+  }
+  const parentHasZeroModelChoices = controllers.length === 1 && controllers[0]?.modelChoices === 0;
   for (const agent of registry ?? []) {
-    if (String(agent?.id ?? '').toLowerCase().includes('price')) {
-      errors.push(`Forbidden dedicated price agent detected: ${agent.id}.`);
+    if (!agent || typeof agent !== 'object' || (agent.kind !== 'controller' && agent.kind !== 'specialist')) {
+      errors.push(`Node '${agent?.id ?? 'unknown'}' has invalid kind '${agent?.kind}'; must be 'controller' or 'specialist'.`);
+    }
+    const idStr = String(agent?.id ?? '');
+    const nonVerifierOwnsPrice = agent?.id !== 'verifier' && (
+      (agent?.owns ?? []).some((d) => d === 'price_stock_seller_snapshot' || /^(price|pricing)(_|$)|_price(_|$)/i.test(String(d)))
+      || (agent?.allowedTools ?? []).some((t) => t === 'price_stock_snapshot' || /^(price|pricing)(_|$)|_price(_|$)/i.test(String(t)))
+    );
+    if (/price|pricing/i.test(idStr) || nonVerifierOwnsPrice) {
+      errors.push(`Forbidden dedicated price agent detected: ${agent?.id}.`);
     }
     const toolCount = agent?.allowedTools?.length ?? 0;
     if (toolCount > MAX_LOCAL_ACTION_SPACE_TOOLS) {
-      errors.push(`Agent '${agent.id}' exceeds <= ${MAX_LOCAL_ACTION_SPACE_TOOLS} local action-space tool bound (${toolCount}).`);
+      errors.push(`Agent '${agent?.id}' exceeds <= ${MAX_LOCAL_ACTION_SPACE_TOOLS} local action-space tool bound (${toolCount}).`);
+    }
+    if (agent?.kind === 'specialist') {
+      if (
+        !Array.isArray(agent.boundaryBasis)
+        || agent.boundaryBasis.length === 0
+        || agent.boundaryBasis.some((b) => !validBasisSet.has(b))
+      ) {
+        errors.push(`Specialist '${agent.id}' is missing a valid MAOS agent-vs-skill boundaryBasis.`);
+      } else if (
+        parentHasZeroModelChoices
+        && agent.boundaryBasis.every((b) => b === 'verified_action_space_reduction')
+      ) {
+        errors.push(`Specialist '${agent.id}' cannot rely solely on verified_action_space_reduction under a 0-choice deterministic controller.`);
+      }
     }
   }
   return Object.freeze({
     ok: errors.length === 0,
     agentCount: Array.isArray(registry) ? registry.length : 0,
-    errors: Object.freeze(errors)
+    specialistCount: specialists.length,
+    errors: Object.freeze([...new Set(errors)])
   });
 }
 

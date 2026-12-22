@@ -5,7 +5,7 @@ import { executeWithModelRuntime } from '../packages/orchestra/src/executor.mjs'
 const runtime = createReplayModelRuntime({ replays: createSinbakReplayHandlers() });
 const result = await executeWithModelRuntime({
   runtime,
-  objective: '실용 신박템 후보를 고정 여섯 에이전트로 처리한다.',
+  objective: '실용 신박템 후보를 경계 기반 전문 에이전트들로 처리한다.',
   runId: 'run-phase2c-replay-001'
 });
 

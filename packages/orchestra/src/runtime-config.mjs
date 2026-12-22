@@ -1,4 +1,4 @@
-import { AGENT_REGISTRY } from './agent-registry.mjs';
+import { SPECIALIST_AGENTS } from './agent-registry.mjs';
 
 const DEFAULT_AGENT_BUDGET = Object.freeze({
   timeoutMs: 2_000,
@@ -15,13 +15,13 @@ export const DEFAULT_RUNTIME_CONFIG = Object.freeze({
     maxElapsedMs: 15_000
   }),
   agents: Object.freeze(Object.fromEntries(
-    AGENT_REGISTRY.map((agent) => [agent.id, Object.freeze({ ...DEFAULT_AGENT_BUDGET })])
+    SPECIALIST_AGENTS.map((agent) => [agent.id, Object.freeze({ ...DEFAULT_AGENT_BUDGET })])
   ))
 });
 
 export function mergeRuntimeConfig(overrides = {}) {
   const agents = Object.fromEntries(
-    AGENT_REGISTRY.map((agent) => [
+    SPECIALIST_AGENTS.map((agent) => [
       agent.id,
       {
         ...DEFAULT_RUNTIME_CONFIG.agents[agent.id],
@@ -37,14 +37,15 @@ export function mergeRuntimeConfig(overrides = {}) {
   };
 }
 
-export function validateRuntimeConfig(config) {
+export function validateRuntimeConfig(config, registry = SPECIALIST_AGENTS) {
   const errors = [];
   if (!config || typeof config !== 'object') return { ok: false, errors: ['Runtime config must be an object.'] };
   if (typeof config.provider !== 'string' || !config.provider) errors.push('provider is required.');
-  const expectedIds = AGENT_REGISTRY.map((agent) => agent.id);
+  const specialistNodes = (registry ?? []).filter((agent) => agent?.kind === 'specialist');
+  const expectedIds = specialistNodes.map((agent) => agent.id);
   const actualIds = Object.keys(config.agents ?? {});
-  if (actualIds.length !== 6 || expectedIds.some((id) => !actualIds.includes(id))) {
-    errors.push('Runtime config must define budgets for exactly the fixed six agents.');
+  if (actualIds.length !== expectedIds.length || expectedIds.some((id) => !actualIds.includes(id))) {
+    errors.push(`Runtime config must define model budgets exclusively for specialist agents (${expectedIds.join(', ')}).`);
   }
 
   for (const agentId of expectedIds) {

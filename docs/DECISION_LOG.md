@@ -570,3 +570,22 @@ Following portfolio rollout of `pm-core v0.8` (`pm` deterministic CLI + `dba-sql
 - **Mismatch point:** Existing `chargeEpochBudget` (`1.5 KRW / 1,000 chars = 0.0015 KRW/char`) and `createLifecycleBudgetTracker` (`1.2 KRW / 1,000 chars = 0.0012 KRW/char`) compute 4-decimal-place KRW charges (`0.0001` KRW precision), so `10^-3` integer rounding would lose `0.0005` / `0.0002` KRW per odd character.
 - **Exact change & impact:** Selected **`micro-KRW` (`1 KRW = 1,000,000 micro-KRW`, `cost_micro_krw INTEGER`, `max_cost_micro_krw INTEGER`, `currency_code TEXT = 'KRW'`)**, representing every 4-decimal KRW amount (`0.0001 KRW = 100 micro-KRW`, `150 KRW = 150,000,000 micro-KRW`) as an exact SQLite `STRICT` `INTEGER` with `0` rounding loss across `up -> seed -> down -> up` migrations (`TC-09`) while keeping `costKrw` / `maxCostKrw` backward-compatible across read models and `threadscout-state-backup-v1` envelopes.
 - **Residual risk:** Single-host SQLite WAL scope remains unchanged; external post-deploy live smoke (`TC-11`, `env: live`) remains `not_run` until external static hosting or container deployment is cut over (`T09`).
+
+---
+
+## 2026-12-22 — Repeal Hardcoded 6-Agent Cap, Right-Size to 4 Boundary-Justified Specialists + Deterministic Controller, and Unify Orchestra/Web (`Slice O`, `CHG-01`)
+
+### Context
+
+Following deep inspection of `packages/orchestra` vs `apps/web` (`orchestra_deep_audit.md`), the owner clarified that the architecture must **not** artificially cap or pad the roster to a fixed six-agent number (`"6대에이전트라고하는데 6대로 한정지어서그부분관련해서 알맞게 조정하라고한건데"`), and approved executing the boundary-governed adjustment.
+
+### Four options reviewed & selected approach (`docs/implementation/ORCHESTRA_BOUNDARY_RIGHTSIZING_PLAN.md`)
+
+1. **Option 1 (SELECTED):** Repeal `FIXED_AGENT_COUNT = 6`; reclassify `orchestrator` as a deterministic hub controller (`decisionMode: 'deterministic_router'`, `modelChoices: 0`, `0` model invocations); merge viewpoint-only `strategist` + `writer` into a single `writer` specialist (`Angle & Copy Writer`, `4` tools, producing unified `draft_bundle` with `angles[4]` + `drafts[4]`); retain `scout` (`4` tools), `verifier` (`5` tools), and `guardian` (`5` tools) paired with deterministic 16-rule `guardian_gate`; wire all 18 specialist tools into `ToolBroker` (`createOrchestraToolHandlers`), unify budget accounting at `1,200 micro-KRW/char`, wire `run_scout_intake` into Web Studio, and preserve legacy `fixedAgentCount: 6` backup restore compatibility.
+2. **Option 2:** Drop `guardian` specialist completely (`3` specialists; loses zero-rationale `independent_critique` slot for future live LLM mode).
+3. **Option 3:** Drop `!== 6` check in governance script only while leaving fake controller invocation and `strategist` split untouched.
+4. **Option 4:** Collapse `packages/orchestra` to `0` agents (loses contract harness, `ToolBroker`, and `Spike 0` lineage).
+
+### Impact
+
+Amends `CLAUDE.md` §7, `MASTER_SPEC.md`, `AGENT_CONTRACTS.md` v2, `DESIGN_FREEZE.md`, and `.pm/` (`CHG-01`, `REQ-02`, `D-06`, `BS-03`, `TC-01`); removes hardcoded `6`-agent assertions across runtime, backup validator, and `check-governance-and-floor.mjs` (enforcing elastic count with per-node `<= 5` tools + mandatory `agent-vs-skill.md` `boundaryBasis`); cuts full-run specialist invocations from `6 -> 4` and `prepare_for_approval` from `4 -> 3`; and opens offline batch triage (`run_scout_intake`) over `POST /api/commands`.

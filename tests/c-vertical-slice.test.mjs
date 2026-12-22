@@ -108,7 +108,8 @@ test('Opportunity Inbox keeps score separate from evidence and caps primary card
   await withServer(async ({ baseUrl }) => {
     const today = await getToday(baseUrl);
     assert.equal(today.externalPublishingEnabled, false);
-    assert.equal(today.fixedAgentCount, 6);
+    assert.equal(today.fixedAgentCount, 5);
+    assert.equal(today.specialistCount, 4);
     assert.ok(today.candidates.length <= 5);
     const unresolved = findCandidate(today, 'demo-unresolved-high-score');
     assert.equal(unresolved.opportunityScore, 96);

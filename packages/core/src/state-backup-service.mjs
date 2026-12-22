@@ -2,6 +2,7 @@
 // Fail-Closed Restore Validator/Merger, and Protected Operational Data Guard
 // (`SECURITY_ARCHITECTURE.md`, `PLATFORM_DECISION.md`, `AT-17`, `AT-20`, `AT-48`, `BS-60`).
 
+import { AGENT_REGISTRY, SPECIALIST_AGENTS } from '../../orchestra/src/agent-registry.mjs';
 import { sha256 } from '../../orchestra/src/versioning.mjs';
 
 export const BACKUP_FORMAT = 'threadscout-state-backup-v1';
@@ -742,10 +743,11 @@ export function createStateBackupEnvelope(state, { exportedAt = new Date().toISO
     { includeCurrentWorkingSet: true }
   );
 
-  const data = {
+    const data = {
     version: state.version ?? expectedVersion,
     externalPublishingEnabled: false,
-    fixedAgentCount: 6,
+    fixedAgentCount: AGENT_REGISTRY.length,
+    specialistCount: SPECIALIST_AGENTS.length,
     nextCardNumber: safetyLedger.monotonicNextCardNumber,
     candidates,
     schedules,
@@ -816,8 +818,11 @@ export function validateAndMergeRestoredState(
   if (!data || typeof data !== 'object' || Array.isArray(data) || data.version !== expectedVersion) {
     return { ok: false, code: 'invalid_backup_payload', message: '백업 내부 데이터(data) 구조가 유효하지 않습니다.' };
   }
-  if (data.externalPublishingEnabled !== false || data.fixedAgentCount !== 6) {
-    return { ok: false, code: 'invalid_backup_payload', message: '외부 자동 게시 비활성화(false) 및 고정 6에이전트 불변 조건을 위반한 백업입니다.' };
+  const validAgentCount =
+    data.fixedAgentCount === undefined
+    || (Number.isInteger(data.fixedAgentCount) && data.fixedAgentCount >= 2);
+  if (data.externalPublishingEnabled !== false || !validAgentCount) {
+    return { ok: false, code: 'invalid_backup_payload', message: '외부 자동 게시 비활성화(false) 또는 에이전트 레지스트리 범위 조건을 위반한 백업입니다.' };
   }
   if (!validateOptionalTimestampField(data.updatedAt)) {
     return { ok: false, code: 'invalid_backup_payload', message: '백업 updatedAt 시각이 유효한 달력 날짜가 아닙니다.' };
@@ -1137,7 +1142,8 @@ export function validateAndMergeRestoredState(
   const provisionalState = {
     version: expectedVersion,
     externalPublishingEnabled: false,
-    fixedAgentCount: 6,
+    fixedAgentCount: AGENT_REGISTRY.length,
+    specialistCount: SPECIALIST_AGENTS.length,
     nextCardNumber: monotonicNextCardNumber,
     candidates: validatedCandidates,
     schedules: validatedSchedules,

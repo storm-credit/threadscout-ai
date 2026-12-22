@@ -5,7 +5,7 @@ const run = runSinbakFixtureSimulation();
 const candidate = run.artifacts.candidate_set.candidates[0];
 const drafts = run.artifacts.draft_bundle.drafts;
 
-console.log('ThreadScout AI — 실용 신박템 고정 6에이전트 통합 시뮬레이션');
+console.log('ThreadScout AI — 실용 신박템 경계 기반 오케스트라 통합 시뮬레이션');
 console.log(`상태: ${run.status}`);
 console.log(`후보: ${candidate.name} (${candidate.score}점, ${candidate.status})`);
 console.log(`에이전트: ${AGENT_REGISTRY.map((agent) => agent.nameKo).join(' → ')}`);

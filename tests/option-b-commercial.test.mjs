@@ -319,12 +319,12 @@ test('AT-48 / F28: cumulative lifecycle budget halts retries with budget_exhaust
   const budgetTracker = createLifecycleBudgetTracker({ maxCostKrw: 12.5, maxTotalChars: 5000, krwPerThousandChars: 2.5 });
   const runtime = createReplayModelRuntime({
     lifecycleBudget: budgetTracker,
-    config: { agents: { [AGENT_IDS.ORCHESTRATOR]: { maxAttempts: 5 } } },
+    config: { agents: { [AGENT_IDS.SCOUT]: { maxAttempts: 5 } } },
     replays: createSinbakReplayHandlers()
   });
 
   await runtime.invoke({
-    agentId: AGENT_IDS.ORCHESTRATOR,
+    agentId: AGENT_IDS.SCOUT,
     runId: 'run-budget-1',
     candidateId: 'cand-budget-1',
     lifecycleEpoch: 1,
@@ -334,7 +334,7 @@ test('AT-48 / F28: cumulative lifecycle budget halts retries with budget_exhaust
 
   await assert.rejects(
     () => runtime.invoke({
-      agentId: AGENT_IDS.ORCHESTRATOR,
+      agentId: AGENT_IDS.SCOUT,
       runId: 'run-budget-1',
       candidateId: 'cand-budget-1',
       lifecycleEpoch: 1,

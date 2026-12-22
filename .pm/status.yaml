@@ -8,4 +8,4 @@ health: amber
 updated: '2026-12-22'
 health_reasons: ['검증: 개발·운영 환경 일치성 미확인(unknown)', '검증: 배포 직후 운영 스모크 시험 미실행', '검증: 마스킹 로그·장애 런북·위협 모델링·공급망/키 교체 미완료', '검증: 체크포인트 Gate E 미통과(pending)', '법률: 출시국 대한민국의 의무 3개가 아직 추정·자료조사 수준', '돈: 단위 경제성(단가·원가)이 아직 예상(가정·자료조사) 수준']
 warnings: ['3근무일 안 시작 예정: T09']
-run: {seq: 6, state: blocked, waiting_for: G3 통과 기록 (사용자 실행 pm gate pass), expires: '2026-12-29'}
+run: {seq: 9, state: blocked, waiting_for: G3 통과 기록 (사용자 실행 pm gate pass), expires: '2026-12-29'}

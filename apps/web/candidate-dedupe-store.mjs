@@ -65,6 +65,12 @@ function replayFromHistory(state, request, today) {
     duplicateAssessment: prior.duplicateAssessment ?? null,
     ...(prior.pipelineStatus ? { pipelineStatus: prior.pipelineStatus } : {}),
     ...(Array.isArray(prior.completedStages) ? { completedStages: [...prior.completedStages] } : {}),
+    ...(Number.isInteger(prior.acceptedCount) ? { acceptedCount: prior.acceptedCount } : {}),
+    ...(Number.isInteger(prior.rejectedCount) ? { rejectedCount: prior.rejectedCount } : {}),
+    ...(Number.isInteger(prior.suppressedDuplicateCount) ? { suppressedDuplicateCount: prior.suppressedDuplicateCount } : {}),
+    ...(Array.isArray(prior.acceptedCandidateIds) ? { acceptedCandidateIds: [...prior.acceptedCandidateIds] } : {}),
+    ...(Array.isArray(prior.rejectedItems) ? { rejectedItems: structuredClone(prior.rejectedItems) } : {}),
+    ...(Array.isArray(prior.suppressedDuplicates) ? { suppressedDuplicates: structuredClone(prior.suppressedDuplicates) } : {}),
     idempotentReplay: true,
     today
   };
@@ -83,6 +89,12 @@ function recordExtendedCommand(state, request, response) {
     duplicateAssessment: response.duplicateAssessment ?? null,
     ...(response.pipelineStatus ? { pipelineStatus: response.pipelineStatus } : {}),
     ...(Array.isArray(response.completedStages) ? { completedStages: [...response.completedStages] } : {}),
+    ...(Number.isInteger(response.acceptedCount) ? { acceptedCount: response.acceptedCount } : {}),
+    ...(Number.isInteger(response.rejectedCount) ? { rejectedCount: response.rejectedCount } : {}),
+    ...(Number.isInteger(response.suppressedDuplicateCount) ? { suppressedDuplicateCount: response.suppressedDuplicateCount } : {}),
+    ...(Array.isArray(response.acceptedCandidateIds) ? { acceptedCandidateIds: [...response.acceptedCandidateIds] } : {}),
+    ...(Array.isArray(response.rejectedItems) ? { rejectedItems: structuredClone(response.rejectedItems) } : {}),
+    ...(Array.isArray(response.suppressedDuplicates) ? { suppressedDuplicates: structuredClone(response.suppressedDuplicates) } : {}),
     recordedAt: state.updatedAt
   };
   state.commandOrder = [...state.commandOrder.filter((id) => id !== request.requestId), request.requestId].slice(-MAX_COMMAND_HISTORY);
@@ -357,6 +369,17 @@ export class CandidateDedupeApplicationStore extends LockedAtomicJsonApplication
           afterVerificationHook: (targetState, verifiedCandidate, targetClock) =>
             applyPostVerificationDedupe(targetState, verifiedCandidate, targetClock)
         });
+        recordExtendedCommand(applied.state, request, applied.response);
+        if (applied.changed) await this.persist(applied.state);
+        return {
+          ...applied.response,
+          idempotentReplay: false,
+          today: todayFromState(applied.state, this.clock)
+        };
+      }
+
+      if (request.command === 'run_scout_intake') {
+        const applied = applyCommandToState(state, request, this.clock);
         recordExtendedCommand(applied.state, request, applied.response);
         if (applied.changed) await this.persist(applied.state);
         return {

@@ -71,7 +71,7 @@ checkpoints:
     evidence: TC-11
 
 safety_controls:
-  permission_boundary: 고정 6에이전트는 닫힌 읽기·검증·초안 도구만 호출하며 게시·결제·인증·외부 스크래핑 도구는 tool-broker.mjs가 코드 계층에서 거부한다. 최종 승인과 발행 기록은 인증된 오너 세션에서만 실행한다.
+  permission_boundary: 경계 검증된 전문 에이전트(scout·verifier·writer·guardian, 각 도구 5개 이하)는 닫힌 읽기·검증·초안 도구만 호출하며 게시·결제·인증·외부 스크래핑 도구는 tool-broker.mjs가 코드 계층에서 거부한다. 결정론적 orchestrator 허브만 위임하며 최종 승인과 발행 기록은 인증된 오너 세션에서만 실행한다.
   kill_switch: true
   kill_switch_tested: pass
   manual_fallback: THREADSCOUT_GLOBAL_KILL_SWITCH=1로 예약·쇼케이스 노출을 즉시 내리고 오너가 수동 검증한 텍스트 단일 포스트 또는 정적 번들 롤백으로 대체한다.

@@ -47,16 +47,16 @@ Starting portfolio guardrails:
 
 These are starting portfolio controls, not permanent ranking law.
 
-## Fixed six-agent orchestra
+## Boundary-governed orchestra
 
-Exactly six agents exist:
+Total specialist count is elastic rather than fixed at six; every node is bounded locally to `<= 5` tools and each specialist requires a concrete `rules/agent-vs-skill.md` boundary:
 
-1. Orchestrator
-2. Product Scout
-3. Evidence Verifier
-4. Content Strategist
-5. Threads Writer
-6. Integrity Guardian
+- **Deterministic Hub Controller (`0` model choices):** `Orchestrator` (state machine, routing, budget/stop enforcement, human approval gate)
+- **Active Boundary-Justified Specialists (`4`):**
+  1. `Product Scout` — external/batch discovery evidence regime (`4` tools)
+  2. `Evidence Verifier` — primary identity, rights, and timestamped commerce snapshot regime (`5` tools)
+  3. `Angle & Copy Writer` — unified 4-angle + 4-draft Korean copy generation from verified evidence (`4` tools; merges viewpoint-only `Strategist` + `Writer`)
+  4. `Integrity Guardian` — zero-rationale independent review boundary (`5` tools), paired with deterministic 16-rule `guardian_gate`
 
 There is no price agent. Price, seller, stock, quantity, variant, destination identity, and freshness are volatile commerce evidence owned by Evidence Verifier and deterministic commerce services.
 
@@ -64,7 +64,7 @@ Agreement among multiple agents does not create factual confidence. The Verifier
 
 ## Deterministic services
 
-Source adapters, evidence store, media registry, scheduler, publisher adapter, metrics collector, audit/event log, duplicate detector, affiliate mapper, affiliate yield/ROI & rate-limit service (`affiliate_yield_service`), public showcase projector & non-LLM template exporter (`public_showcase_projector`), state machine, configuration store, secret boundary, passive-data payload fencer, and version/conflict controls remain deterministic services.
+Source adapters, evidence store, media registry, scheduler, publisher adapter, metrics collector, audit/event log, duplicate detector, affiliate mapper, affiliate yield/ROI & rate-limit service (`affiliate_yield_service`), 16-rule copy/disclosure/URL gate (`guardian_gate`), public showcase projector & non-LLM template exporter (`public_showcase_projector`), state machine, configuration store, secret boundary, passive-data payload fencer, and version/conflict controls remain deterministic services.
 
 Creator commission rates and run ROI math belong exclusively to `affiliate_yield_service` and never enter the `Verifier` factual `evidence_packet`. Agents never receive a direct payment or publishing tool.
 
@@ -77,8 +77,7 @@ Owner/account goals
 → Product Scout
 → Evidence Verifier
 → candidate decision
-→ Content Strategist (4 angles)
-→ Threads Writer (4 drafts)
+→ Angle & Copy Writer (4 angles + 4 drafts)
 → Integrity Guardian
 → human approval bound to exact revisions
 → schedule/preflight
@@ -138,7 +137,7 @@ Each verified candidate produces four genuinely distinct reader jobs:
 3. comparison / decision support
 4. limitation / best-fit audience
 
-The Strategist creates four distinct briefs; the Writer creates one draft per brief. Four paraphrases of one argument are invalid output.
+The Angle & Copy Writer creates four distinct angle briefs and one draft per brief in a unified draft bundle. Four paraphrases of one argument are invalid output.
 
 ## Approval gates
 
@@ -240,7 +239,7 @@ The `docs/spec/` set is the canonical design authority. `MASTER_SPEC.md` wins if
 
 The following cannot be weakened by configuration alone:
 
-- exactly six agents / no price agent
+- per-node `<= 5` tool bound, mandatory MAOS `agent-vs-skill.md` `boundaryBasis`, deterministic hub controller (`0` model choices), and no dedicated price agent
 - human approval for external publication
 - exact vs alternative product semantics
 - evidence independence and factual authority

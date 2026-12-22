@@ -24,19 +24,18 @@ The OS invariant is **local**: at most five directly selectable actions at one r
 
 Two distinct kinds of node exist here, and conflating them would produce a false result:
 
-1. **The six product agents** — the domain runtime defined by `packages/orchestra/src/agent-registry.mjs` and `docs/spec/AGENT_CONTRACTS.md`. Their action space is the `allowedTools` allowlist.
+1. **The product orchestra nodes** — 1 deterministic hub controller (`orchestrator`, `0` model choices) + 4 boundary-justified specialists (`scout`, `verifier`, `writer`, `guardian`) defined by `packages/orchestra/src/agent-registry.mjs` and `docs/spec/AGENT_CONTRACTS.md`. Their action space is the `allowedTools` allowlist (`<= 5` per node).
 2. **The Claude Code working session** — governed by `CLAUDE.md`. The project contributes no `.claude/agents/` or `.claude/skills/`, so its project-contributed action space is zero.
 
-### Product agents
+### Product agents (re-audited & right-sized in `Slice O`, `2026-12-22`)
 
-| Node | Agents visible | Tools visible | Skills | Other callable | Total | Verdict |
-|---|---:|---:|---:|---:|---:|---|
-| `orchestrator` | 0 direct | 4 | 0 | 0 | **4** | PASS |
-| `scout` | 0 | 4 | 0 | 0 | **4** | PASS |
-| `verifier` | 0 | 5 | 0 | 0 | **5** | PASS (at bound) |
-| `strategist` | 0 | 3 | 0 | 0 | **3** | PASS |
-| `writer` | 0 | 3 | 0 | 0 | **3** | PASS |
-| `guardian` | 0 | 5 | 0 | 0 | **5** | PASS (at bound) |
+| Node | Kind / Boundary Basis (`agent-vs-skill.md`) | Tools visible | Skills | Other callable | Total | Verdict |
+|---|---|---:|---:|---:|---:|---|
+| `orchestrator` | Deterministic hub controller (`decisionMode: 'deterministic_router'`, `0` model choices) | 4 | 0 | 0 | **0 model choices** (`4` deterministic ops) | PASS (deterministic) |
+| `scout` | `different_evidence_regime`, `separate_tools_or_permissions` | 4 | 0 | 0 | **4** | PASS |
+| `verifier` | `different_evidence_regime`, `different_failure_mode`, `separate_tools_or_permissions` | 5 | 0 | 0 | **5** | PASS (at bound) |
+| `writer` | `separate_context`, `different_failure_mode` (merges viewpoint-only `strategist` + `writer`) | 4 | 0 | 0 | **4** | PASS |
+| `guardian` | `independent_critique`, `different_failure_mode` (paired with deterministic `guardian_gate`) | 5 | 0 | 0 | **5** | PASS (at bound) |
 
 Specialists hand off only to the Orchestrator, so none of them sees another agent as a peer choice.
 
@@ -47,16 +46,16 @@ Specialists hand off only to the Orchestrator, so none of them sees another agen
 The registry counts, stated exactly:
 
 - `allowedTools` has **4** entries.
-- `handoffTo` has **6** entries: the five specialists **plus `'human_approval'`**. The sixth is not a sixth agent — `human_approval` is a run *stage* (`RUN_STAGE_IDS.HUMAN_APPROVAL` in `packages/orchestra/src/orchestrator.mjs`), reached through the separate `request_human_decision` tool.
-- A fully expanded peer-choice count — 2 state tools + 5 delegate targets + 1 human tool — would be **8**.
+- `handoffTo` has **5** entries: the four specialists **plus `'human_approval'`**. The fifth is not a specialist agent — `human_approval` is a run *stage* (`RUN_STAGE_IDS.HUMAN_APPROVAL` in `packages/orchestra/src/orchestrator.mjs`), reached through the separate `request_human_decision` tool.
+- A fully expanded peer-choice count — 2 state tools + 4 delegate targets + 1 human tool — would be **7** (was **8** prior to `Slice O` merging viewpoint-only `strategist` + `writer`).
 
-That expanded figure is recorded deliberately rather than argued away. It does not breach the bound today because the dispatch is deterministic, but it is the number that would apply the moment this node becomes model-driven.
+That expanded figure is recorded deliberately rather than argued away. It does not breach the bound today because the dispatch is deterministic (`decisionMode: 'deterministic_router'`, `modelChoices: 0`), and `ModelRuntime.invoke` rejects non-specialist nodes in code.
 
-No router layer is warranted now, and adding one would contradict `MASTER_SPEC.md`, which fixes the roster at six and forbids a seventh role without explicit approval, four options, a decision record, and tests.
+No extra router layer is warranted now; `MASTER_SPEC.md` and `CLAUDE.md` §7 govern the roster elastically per node (`<= 5` tools + mandatory `rules/agent-vs-skill.md` `boundaryBasis`, no dedicated price agent) rather than fixing total agent count (`Slice O`, `D-06`, `CHG-01`).
 
 ### Application command surface
 
-`POST /api/commands` accepts nine commands (at initial `2026-08-19` adoption; expanded to 24 total commands — 4 specialist + 20 deterministic/human commands — by `2026-11-28`, still `0` model choices). This is a **deterministic API**, not a reasoning node: no model selects among them, and `manual-orchestrator.mjs` validates the route against explicit allowed states. Route validation via `allowedStates()` covers the four specialist commands; the remaining commands are gated by set membership. It is therefore out of scope for the action-space bound and was left unchanged.
+`POST /api/commands` accepts nine commands (at initial `2026-08-19` adoption; expanded to 27 total commands — 7 specialist/pipeline-routed commands including `prepare_for_approval`, `request_copy_bundle`, and `run_scout_intake` + 20 deterministic/human commands — by `2026-12-22`, still `0` model choices). This is a **deterministic API**, not a reasoning node: no model selects among them, and `manual-orchestrator.mjs` validates specialist routes against explicit allowed states while remaining commands are gated by set membership. It is therefore out of scope for the action-space bound.
 
 ### Claude Code session node
 
@@ -71,7 +70,7 @@ The project itself widens nothing. Built-in harness tools are supplied by Claude
 
 ## Result
 
-**Every node passes at or under the bound.** No tool was removed, no agent was merged, split, or deleted, and no router layer was introduced. Per the OS rule that an already-conforming structure is left alone, the only change is the adoption rule itself plus this record.
+**Every node passes at or under the bound.** At initial `2026-08-19` adoption, no tool was removed and no agent was merged, split, or deleted; later in `Slice O` (`2026-12-22`, `D-06`, `CHG-01`), the hardcoded `6`-agent cap was repealed, `orchestrator` was codified as a `0`-choice deterministic controller, and viewpoint-only `strategist` + `writer` were merged into `writer` (`4` tools) under `rules/agent-vs-skill.md`.
 
 ## Primitives already covered by existing rules
 
@@ -95,7 +94,7 @@ These are preserved and deliberately **not** duplicated:
 
 ## Open risk
 
-**If the Orchestrator ever becomes model-driven, re-audit it.** Its expanded peer-choice count is 8. Today deterministic dispatch keeps that theoretical, but a move to model-selected delegation would breach the bound and a router should be reconsidered at that point — subject to the roster constraint in `MASTER_SPEC.md`.
+**If the Orchestrator ever becomes model-driven, re-audit it.** Its expanded peer-choice count is 7 (`2` state tools + `4` specialists + `1` human stage; was `8` before `Slice O`). Today deterministic dispatch (`modelChoices: 0`) keeps that non-model-selected, but a move to model-selected delegation would breach `<= 5` and require hierarchical routing under `rules/local-action-space.md` and `MASTER_SPEC.md`.
 
 
 The Guardian is the product's own integrity reviewer, but it is not an *independent* reviewer of the **implementation**: it checks drafts against evidence inside the runtime. Independent review of code and design changes relies on the OS critic being actually invoked. Nothing enforces that automatically; `CLAUDE.md` §18 remains the human-facing gate.
@@ -180,3 +179,4 @@ Both halves of OS adoption are now complete across three carried domain slices: 
 - **Round 13 (`2026-12-07`, Slice L Shared `storm-credit/novel-writing-skills` Korean Copy Engine Overhaul & Calibrated 16-Rule `Guardian` Gate review by `maos-critic` `40c42bd6`):** Following owner audit (`"noevelist에서 검수된거야?"` / `"novelist는 우리 깃허브의 공용 파일인데"`), overhauled `korean-copy-engine.mjs` and `guardian-checks.mjs` against `storm-credit/novel-writing-skills` (`CORE.md`, `NIKL` §§19–20, `style` §4.1, `tools/check_prose.py`). Round 1 verdict `FAIL` (`BLOCKER 1..5`, `NBR 1..3`, `UT 1..7`) caught `[^\n]*` single-line `[광고]` wall-of-text wiping, unstripped `AT-10`/`AT-23` paragraph measurement, & `대체 후보` omission (`BLOCKER 1`, plus a latent `SAME_PRODUCT_NEGATIONS` `아직 단정하지` false-block), `> 200`-char body/multi-tail paragraphs under `> 500` truncation (`BLOCKER 2`), `하다`-adjective `*~한다` & non-hardcoded `합쇼체`/`해요체` leaks in `plain` mode (`BLOCKER 3`), hardcoded `*교체은 불가` / `*에는 호환` / `*없이에는` josa collisions (`BLOCKER 4`), and brand-only / `model: '모델 미확인'` spec assertions (`BLOCKER 5`). Round 2 verdict `FAIL` (`ROUND 2 BLOCKER 1`, `NBR 1`) caught `-(으)세요`/`-죠` bare-stem corruption (`*닦세요`), `-는다 -> 아요/어요` vowel-harmony omissions (`*않어요`), monosyllabic `하다`-adjectives (`약/강/편/심`), and `ㄹ`/`ㅣ`-stem adjectives (`길다/깁니다`, `느려요/느리다`, `거칩니다/거칠다`). Resolved all findings with `conjugateAeoInfinitive`, expanded descriptive root tables, and fail-closed `check_prose.py` tests; Round 3 returned **`PASS_WITH_RISKS` (`0` blockers)**, with `NBR-1` `투박/조잡`/`여세요/미세요` and `CONTENT_OUTPUT_SPEC.md` §1 closed-table scoping applied prior to PR #36 (`dfca21d`).
 - **Round 14 (`2026-12-13`, Slice M Client-Side `1080×1350` Slide-1 Real-Photo Hook Cover Composer & 1-Click Orchestrator Preparation review by `maos-critic` `ec9906bc`):** Live `1440×900` & `360×740` browser verification (`a0de3030`) caught a real CSP `img-src 'self' https: data:` `blob:` block on `<input type="file">` photo decode that Node mock-canvas tests missed; fixed with `createImageBitmap(..., { imageOrientation: 'from-image' })` primary decode + `FileReader` `data:` fallback + `img-src 'self' https: data: blob:` and verified `threadscout-slide1-002.png` (`121,493` bytes) export (`0` console/page errors). `maos-critic` Round 1 verdict `FAIL` (`B1..B2`, `R1..R4`, 9 undefined terms) caught `validateSpecialistRoute` running on post-mutation `todayBefore` *before* store `requestId` replay (breaking HTTP idempotent replay & `409` conflict detection on `stopped_duplicate_suppressed` `404`, `stopped_duplicate_review` `422`, and `request_strategies` `422`, and leaving `afterRevision: null` on `stopped_duplicate_suppressed`, `B1`), missing mid-pipeline `k = 2` `AT-48` `429 budget_exhausted` rollback & `stopped_duplicate_review` E2E tests (`B2`), `#draft-tone-select` `'polite'` ternary fallback & un-cleared `#slide1-photo-input` across candidate switches (`R1..R2`), non-existent `APPROVAL_WORKFLOW.md` plan citation (`R3`), and non-strict 10th+ key rejection on `parseAndValidateClosedCard` (`R4`). Added `store.tryReplayOrConflict(request)` pre-route idempotency across SQLite & JSON stores, strict 9-key `additionalProperties: false` card validation, and cold-reload mid-pipeline `429` rollback + 5-outcome E2E tests; Round 2 returned **`PASS_WITH_RISKS` (`0` blockers)**, with `N1` standalone offset-`0` `/^\[(광고|협찬|유료광고)\]/u` validation and `N2` unnumbered `MASTER_SPEC.md` heading citation applied prior to PR #37.
 - **Round 15 (`2026-12-22`, `pm-core v0.8` Onboarding & Slice N DBA Exact-Integer Monetary Ledger + SRE `/healthz`/`/readyz` & Redacted `trace_id` Logging review by `maos-critic` `fbae4f50`):** Round 1 verdict `FAIL` (`BF-01..04`, `NB-01..03`, 7 undefined terms) — catching `chargeEpochBudget` overwriting persisted `costMicroKrw` via `nextChars * 1500` + contradictory `{ costKrw: 135, costMicroKrw: 0 }` backup/restore laundering + missing `MIN(max_cost_micro_krw)` clamping (`BF-01`), pre-`BEGIN IMMEDIATE` `PRAGMA table_info`/`SELECT` race in `migrateLifecycleBudgetsUp/Down` + half-initialized `this.db`/handle leak on transient `SqliteApplicationStore.initialize()` failure + `checkStoreReadiness` bypassing `ensureInitialized()` (`BF-02`), unquoted `<space>#` YAML comment truncation in `.pm/{wbs,readiness,issues}.yaml` + stale `밀리원` in `.pm/discovery.yaml` + non-existent state/command names in `docs/pm/A21.md` (`BF-03`), compound URL query secret params (`?operator_token=`, `?session_secret=`, `?client_secret=`, `?refresh_token=`, `?authorization=`) + HTTP `Basic` + bare login `{ token }` field omissions in `observability-service.mjs` (`BF-04`), and `public_showcase` JSON schema validation / `output_tokens` re-persist stability / `/api/health` `503` `probe` key parity (`NB-01..03`). Closed all 4 blockers, 3 non-blocking findings, and undefined terms with calibrated negative tests; Round 2 re-evaluation returned **`PASS_WITH_RISKS` (`0` blockers)**, with `NB-R2-01` (`run_guardian` diagram label in `A21.md:51`) and `NB-R2-02` (`>= 4`-char programmatic secret threshold parity in `server.mjs:296`) also applied.
+- **Round 16 (`2026-12-22`, `Slice O` Orchestra Boundary Right-Sizing & Web/Orchestra Unification review by `maos-critic` `283d98ce`):** Round 1 verdict `FAIL` (`BF-01..04`, `NB-01..04`, `UT-01..07`) — catching residual `"exactly six agents"` / `Content Strategist -> Threads Writer` lines in `MASTER_SPEC.md`, `AGENT_OS_ADOPTION.md`, and `IMPLEMENTATION_STATUS.md` (`BF-01`), an unclosed `agent.kind` partition (`kind: 'viewpoint'` bypassing specialist/controller checks and `ModelRuntime.invoke`), `verified_action_space_reduction` enum mismatch & sole-basis allowance under a `0`-choice parent controller, and ID-only dedicated price-agent checks (`BF-02`/`UT-01..03`), non-existent `res.checks.*` keys + fail-open defaults in `research-tools.mjs` making all 5 Guardian `ToolBroker` handlers return `{ ok: false }` (`BF-03`/`UT-06`), synthesized `note:scout-*-pending` source refs + 75-point default signals + `'owner_supplied'` provenance/privilege spread + post-audit batch dedupe split-brain in `run_scout_intake` (`BF-04`/`UT-05`), and the `fixedAgentCount <= 16` restore ceiling, `draft_bundle` angle distinctness/1:1 schema check, `run_scout_intake` `epochBudget` charge, and controller runtime-budget cleanup (`NB-01..04`/`UT-04,07`). Closed all 4 blockers, 4 non-blocking findings, and 7 undefined terms with calibrated positive/negative tests across both `sqlite` and `json` backends; Round 2 re-evaluation returned **`PASS_WITH_RISKS` (`0` blockers)**, with `NB-R2-01` (`27` total commands / `7` specialist-pipeline count in `AGENT_OS_ADOPTION.md`) and `NB-R2-02` (`scout_discovered_reference` / `truthClass: 'scout_discovered'` separation in `application-state.mjs`) also applied.

@@ -19,7 +19,7 @@ if (!planValidation.ok) {
   process.exit(1);
 }
 
-console.log('ThreadScout AI — fixed six-agent orchestra');
+console.log('ThreadScout AI — boundary-governed orchestra (1 deterministic controller + 4 specialists)');
 console.log('');
 for (const agent of AGENT_REGISTRY) {
   console.log(`${agent.order}. ${agent.nameKo} (${agent.id})`);

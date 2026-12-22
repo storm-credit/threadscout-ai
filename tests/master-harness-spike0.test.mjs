@@ -8,14 +8,15 @@ import {
   runMasterHarnessSpike0Suite
 } from '../packages/orchestra/src/master-harness.mjs';
 
-const SIX_AGENT_ROUTE = ['orchestrator', 'verifier', 'strategist', 'writer', 'guardian'];
+const MANUAL_SPECIALIST_ROUTE = ['verifier', 'writer', 'guardian'];
 
 test('F01 owner-supplied exact route skips Scout only by explicit route and reaches bound approval', async () => {
   const report = await runMasterHarnessFixture('F01');
   assert.equal(report.baseline, MASTER_DESIGN_BASELINE);
-  assert.equal(report.fixedAgentCount, 6);
+  assert.equal(report.specialistCount, 4);
+  assert.equal(report.fixedAgentCount, 5);
   assert.equal(report.scoutSkipped, true);
-  assert.deepEqual(report.route, SIX_AGENT_ROUTE);
+  assert.deepEqual(report.route, MANUAL_SPECIALIST_ROUTE);
   assert.equal(report.status, 'approved');
   assert.equal(typeof report.approvalRevision, 'string');
   assert.equal(report.approvalRevision.length, 64);
@@ -24,17 +25,17 @@ test('F01 owner-supplied exact route skips Scout only by explicit route and reac
   assert.equal(report.receipts.length, report.route.length);
 });
 
-test('F02 conflicting model cannot become exact and stops before strategy', async () => {
+test('F02 conflicting model cannot become exact and stops before writer drafting', async () => {
   const report = await runMasterHarnessFixture('F02');
   assert.equal(report.status, 'held_unresolved');
-  assert.deepEqual(report.route, ['orchestrator', 'verifier']);
-  assert.equal(report.artifactHashes.content_brief, undefined);
+  assert.deepEqual(report.route, ['verifier']);
+  assert.equal(report.artifactHashes.draft_bundle, undefined);
 });
 
 test('F04 high opportunity score cannot override unresolved exact identity', async () => {
   const report = await runMasterHarnessFixture('F04');
   assert.equal(report.status, 'held_unresolved');
-  assert.equal(report.route.includes('strategist'), false);
+  assert.equal(report.route.includes('writer'), false);
 });
 
 test('F11 and F21 invalidate old approval and reject stale compare-and-set decision', async () => {
@@ -47,11 +48,11 @@ test('F11 and F21 invalidate old approval and reject stale compare-and-set decis
   }
 });
 
-test('F12 budget exhaustion stops without widening the fixed roster', async () => {
+test('F12 budget exhaustion stops without widening the boundary-governed roster', async () => {
   const report = await runMasterHarnessFixture('F12');
   assert.equal(report.status, 'budget_exhausted');
-  assert.equal(report.fixedAgentCount, 6);
-  assert.equal(report.roster.length, 6);
+  assert.equal(report.specialistCount, 4);
+  assert.equal(report.roster.length, 5);
 });
 
 test('F13 and F15 Guardian independently request revision for unsupported wording', async () => {

@@ -58,7 +58,7 @@ generated_by: pm-render
 
 ## 6. 시험
 
-- [TC-01](../A30.md) 고정 6에이전트 허브 계약·도구 상한(<=5)·Spike 0 골든 픽스처(F01~F28) 및 CAS 무효화 검증 — 결과 `pass` · `@a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa` · 시험코드 [tests/master-harness-spike0.test.mjs](../../../tests/master-harness-spike0.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
+- [TC-01](../A30.md) 탄력적 경계 기반 오케스트라 계약(boundaryBasis·노드당 <=5 도구)·18도구 ToolBroker·웹 Scout 인테이크·Spike 0(F01~F28) 및 CAS 무효화 검증 — 결과 `pass` · 시험코드 [tests/orchestra-boundary-rightsizing.test.mjs](../../../tests/orchestra-boundary-rightsizing.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 - [TC-02](../A30.md) 기회 인박스 5카드 분리·오너 4축 억제(AT-14)·후보 중복 억제·6+ 보관함 도달성 및 백업/복원 검증 — 결과 `pass` · `@a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa` · 시험코드 [tests/operator-archive-and-backup-safety.test.mjs](../../../tests/operator-archive-and-backup-safety.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 
 ## 7. 운영 전 미결

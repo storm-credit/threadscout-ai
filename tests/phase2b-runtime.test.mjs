@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AGENT_IDS, AGENT_REGISTRY } from '../packages/orchestra/src/agent-registry.mjs';
+import { AGENT_IDS, AGENT_REGISTRY, SPECIALIST_AGENTS } from '../packages/orchestra/src/agent-registry.mjs';
 import { AGENT_SYSTEM_PROMPTS, validatePromptSet } from '../packages/orchestra/src/prompts.mjs';
 import { AGENT_OUTPUT_SCHEMAS, validateArtifactSchema } from '../packages/orchestra/src/schemas.mjs';
 import { scoreSinbakCandidate } from '../packages/orchestra/src/niche-profile.mjs';
 import { runSinbakFixtureSimulation } from '../packages/orchestra/src/simulation.mjs';
 
-test('all six fixed agents have detailed system prompts and output schemas', () => {
+test('all registered orchestra nodes have detailed system prompts and output schemas', () => {
   const promptResult = validatePromptSet();
   assert.equal(promptResult.ok, true, promptResult.errors.join('\n'));
-  assert.equal(Object.keys(AGENT_SYSTEM_PROMPTS).length, 6);
-  assert.equal(Object.keys(AGENT_OUTPUT_SCHEMAS).length, 6);
+  assert.equal(Object.keys(AGENT_SYSTEM_PROMPTS).length, AGENT_REGISTRY.length);
+  assert.equal(Object.keys(AGENT_OUTPUT_SCHEMAS).length, AGENT_REGISTRY.length);
   for (const agent of AGENT_REGISTRY) {
     assert.match(AGENT_SYSTEM_PROMPTS[agent.id], /실용 신박템/);
     assert.match(AGENT_SYSTEM_PROMPTS[agent.id], /출력 계약/);
@@ -36,12 +36,15 @@ test('practical demonstrable novelty outranks gimmick-only products', () => {
   assert.notEqual(gimmick.status, 'recommended');
 });
 
-test('the fixture simulation invokes all six agents and stops at a local-only queue', () => {
+test('the fixture simulation invokes only the 4 specialists while controller run_plan is deterministic', () => {
   const run = runSinbakFixtureSimulation();
   assert.equal(run.status, 'completed_local_only');
-  assert.deepEqual(Object.keys(run.invocationCounts), AGENT_REGISTRY.map((agent) => agent.id));
-  for (const agent of AGENT_REGISTRY) assert.equal(run.invocationCounts[agent.id], 1);
+  assert.equal(run.invocationCounts[AGENT_IDS.ORCHESTRATOR], 0);
+  for (const specialist of SPECIALIST_AGENTS) {
+    assert.equal(run.invocationCounts[specialist.id], 1);
+  }
   assert.equal(run.artifacts.review_report.decision, 'pass');
+  assert.equal(run.artifacts.draft_bundle.angles.length, 4);
   assert.equal(run.artifacts.draft_bundle.drafts.length, 4);
   assert.equal(run.artifacts.queue_record.publishingEnabled, false);
   assert.equal(run.artifacts.evidence_packet.commerceSnapshot.synthetic, true);
@@ -53,7 +56,6 @@ test('every fixture artifact passes its detailed schema', () => {
     [AGENT_IDS.ORCHESTRATOR]: 'run_plan',
     [AGENT_IDS.SCOUT]: 'candidate_set',
     [AGENT_IDS.VERIFIER]: 'evidence_packet',
-    [AGENT_IDS.STRATEGIST]: 'content_brief',
     [AGENT_IDS.WRITER]: 'draft_bundle',
     [AGENT_IDS.GUARDIAN]: 'review_report'
   };

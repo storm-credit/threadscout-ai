@@ -4,7 +4,7 @@ import {
   AGENT_IDS,
   AGENT_REGISTRY,
   DETERMINISTIC_SERVICES,
-  FIXED_AGENT_COUNT,
+  SPECIALIST_AGENTS,
   getAgentById,
   validateAgentRegistry
 } from '../packages/orchestra/src/agent-registry.mjs';
@@ -28,10 +28,6 @@ const createdAt = '2026-08-08T00:00:00.000Z';
 
 function artifact(runId, type, payload = {}) {
   return { type, runId, createdAt, ...payload };
-}
-
-function runPlanArtifact(run) {
-  return artifact(run.runId, ARTIFACT_TYPES.RUN_PLAN, { planVersion: 1 });
 }
 
 function candidateSet(run) {
@@ -66,20 +62,15 @@ function evidencePacket(run, overrides = {}) {
   });
 }
 
-function contentBrief(run) {
-  return artifact(run.runId, ARTIFACT_TYPES.CONTENT_BRIEF, {
-    angles: [
-      { id: 'problem', goal: '문제 해결' },
-      { id: 'curiosity', goal: '호기심' },
-      { id: 'comparison', goal: '비교' },
-      { id: 'honest', goal: '한계' }
-    ]
-  });
-}
-
 function draftBundle(run, revision = 0) {
   return artifact(run.runId, ARTIFACT_TYPES.DRAFT_BUNDLE, {
     revision,
+    angles: [
+      { id: 'problem', goal: '문제 해결', hook: '일상 불편 해결 전후' },
+      { id: 'curiosity', goal: '호기심', hook: '짧은 구조 시연 장면' },
+      { id: 'comparison', goal: '비교', hook: '구매 전 규격 확인 기준' },
+      { id: 'honest', goal: '한계', hook: '설치 환경별 비추천 조건' }
+    ],
     drafts: ['problem', 'curiosity', 'comparison', 'honest'].map((angleId) => ({
       angleId,
       text: `${angleId} 초안 ${revision}`
@@ -93,34 +84,34 @@ function guardianReport(run, decision = 'pass', blockers = []) {
 
 function advanceToWriterCompleted(plan = createOrchestraPlan({ objective: '테스트 제품 초안 준비' })) {
   let run = createRunState(plan, 'run-test');
-  run = submitAgentArtifact(run, AGENT_IDS.ORCHESTRATOR, runPlanArtifact(run));
   if (getCurrentStage(run).assignedTo === AGENT_IDS.SCOUT) {
     run = submitAgentArtifact(run, AGENT_IDS.SCOUT, candidateSet(run));
   }
   run = submitAgentArtifact(run, AGENT_IDS.VERIFIER, evidencePacket(run));
-  run = submitAgentArtifact(run, AGENT_IDS.STRATEGIST, contentBrief(run));
   run = submitAgentArtifact(run, AGENT_IDS.WRITER, draftBundle(run));
   return run;
 }
 
-test('the orchestra is fixed at exactly six agents including one orchestrator', () => {
+test('the orchestra uses 1 deterministic controller and boundary-justified specialists without a hardcoded 6-agent cap', () => {
   const result = validateAgentRegistry();
   assert.equal(result.ok, true, result.errors.join('\n'));
-  assert.equal(FIXED_AGENT_COUNT, 6);
-  assert.equal(AGENT_REGISTRY.length, 6);
+  assert.equal(SPECIALIST_AGENTS.length, 4);
+  assert.equal(AGENT_REGISTRY.length, 5);
   assert.deepEqual(AGENT_REGISTRY.map((agent) => agent.id), [
-    'orchestrator', 'scout', 'verifier', 'strategist', 'writer', 'guardian'
+    'orchestrator', 'scout', 'verifier', 'writer', 'guardian'
   ]);
   assert.equal(AGENT_REGISTRY.filter((agent) => agent.kind === 'controller').length, 1);
+  assert.equal(getAgentById(AGENT_IDS.ORCHESTRATOR).decisionMode, 'deterministic_router');
 });
 
-test('a seventh agent fails registry validation', () => {
+test('a viewpoint-only specialist without boundaryBasis fails registry validation', () => {
   const result = validateAgentRegistry([
     ...AGENT_REGISTRY,
     {
-      id: 'seventh',
+      id: 'viewpoint_only',
       kind: 'specialist',
-      mission: 'Not allowed',
+      boundaryBasis: [],
+      mission: 'Not allowed without boundaryBasis',
       produces: ['extra'],
       stopConditions: ['always'],
       handoffTo: [AGENT_IDS.ORCHESTRATOR],
@@ -128,7 +119,7 @@ test('a seventh agent fails registry validation', () => {
     }
   ]);
   assert.equal(result.ok, false);
-  assert.match(result.errors.join(' '), /exactly 6 agents/);
+  assert.match(result.errors.join(' '), /boundaryBasis/);
 });
 
 test('there is no price agent and verifier owns volatile commerce evidence', () => {
@@ -148,6 +139,7 @@ test('only the orchestrator delegates and no agent can publish externally', () =
     }
   }
   assert.ok(DETERMINISTIC_SERVICES.some((service) => service.id === 'publisher_adapter'));
+  assert.ok(DETERMINISTIC_SERVICES.some((service) => service.id === 'guardian_gate'));
 });
 
 test('exact user-supplied products skip Scout but never skip Verifier or Guardian', () => {
@@ -211,21 +203,25 @@ test('observed commerce evidence requires price, seller, and variant details', (
   assert.match(invalid.errors.join(' '), /variantName/);
 });
 
-test('strategist and writer contracts require four distinct angles', () => {
-  const badBrief = validateAgentArtifact(AGENT_IDS.STRATEGIST, artifact('run-1', ARTIFACT_TYPES.CONTENT_BRIEF, {
-    angles: [{ id: 'same' }, { id: 'same' }, { id: 'third' }, { id: 'fourth' }]
+test('unified writer contract requires four distinct angles and four mapped drafts', () => {
+  const badAngles = validateAgentArtifact(AGENT_IDS.WRITER, artifact('run-1', ARTIFACT_TYPES.DRAFT_BUNDLE, {
+    angles: [{ id: 'same' }, { id: 'same' }, { id: 'third' }, { id: 'fourth' }],
+    drafts: [{ angleId: 'same' }, { angleId: 'two' }, { angleId: 'third' }, { angleId: 'fourth' }]
   }));
-  assert.equal(badBrief.ok, false);
+  assert.equal(badAngles.ok, false);
 
   const badDrafts = validateAgentArtifact(AGENT_IDS.WRITER, artifact('run-1', ARTIFACT_TYPES.DRAFT_BUNDLE, {
+    angles: [{ id: 'one' }, { id: 'two' }, { id: 'three' }, { id: 'four' }],
     drafts: [{ angleId: 'one' }, { angleId: 'two' }, { angleId: 'three' }]
   }));
   assert.equal(badDrafts.ok, false);
   assert.match(badDrafts.errors.join(' '), /exactly four drafts/);
 });
 
-test('a standard run requires Guardian pass and human approval before local queueing', () => {
+test('a standard run materializes run_plan deterministically and requires Guardian pass and human approval before local queueing', () => {
   let run = advanceToWriterCompleted();
+  assert.equal(run.artifacts.run_plan.type, 'run_plan');
+  assert.equal(run.invocationCounts[AGENT_IDS.ORCHESTRATOR], 0);
   assert.equal(getCurrentStage(run).assignedTo, AGENT_IDS.GUARDIAN);
 
   run = submitAgentArtifact(run, AGENT_IDS.GUARDIAN, guardianReport(run, 'pass'));
@@ -258,7 +254,6 @@ test('human approval cannot bypass Guardian revise or block', () => {
 test('unresolved verification gets one Scout refinement then escalates to human', () => {
   const plan = createOrchestraPlan({ objective: '후보 검증' });
   let run = createRunState(plan, 'run-refine');
-  run = submitAgentArtifact(run, AGENT_IDS.ORCHESTRATOR, runPlanArtifact(run));
   run = submitAgentArtifact(run, AGENT_IDS.SCOUT, candidateSet(run));
   run = submitAgentArtifact(run, AGENT_IDS.VERIFIER, evidencePacket(run, {
     exactMatchStatus: 'unresolved',
@@ -301,6 +296,6 @@ test('Guardian revision is bounded to two Writer retries', () => {
 test('artifacts cannot cross run boundaries', () => {
   const plan = createOrchestraPlan({ objective: 'run ID 검사' });
   const run = createRunState(plan, 'run-a');
-  const foreign = createArtifactEnvelope({ type: ARTIFACT_TYPES.RUN_PLAN, runId: 'run-b' });
-  assert.throws(() => submitAgentArtifact(run, AGENT_IDS.ORCHESTRATOR, foreign), /does not match/);
+  const foreign = createArtifactEnvelope({ type: ARTIFACT_TYPES.CANDIDATE_SET, runId: 'run-b' });
+  assert.throws(() => submitAgentArtifact(run, AGENT_IDS.SCOUT, foreign), /does not match/);
 });

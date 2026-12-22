@@ -1,1 +1,7 @@
-[]
+- id: CHG-01
+  title: '고정 6에이전트 총수 하드코딩 폐지 및 MAOS 경계 기반 4전문 에이전트(scout·verifier·writer·guardian) + 결정론 허브 컨트롤러(orchestrator) + 웹 Scout 배치 인테이크 단일화 (Slice O)'
+  status: done
+  decided_by: 오너
+  decided_at: '2026-12-22'
+  reason: '오너 지시에 따라 총 에이전트 수를 6개로 한정하던 고정 제약을 해제하고, MAOS agent-vs-skill.md 경계 기준에 맞춰 모델 선택 0개인 orchestrator는 결정론 컨트롤러로, 관점 중복이던 strategist+writer는 단일 writer로 통합하며 ToolBroker 18개 도구·1,200 micro-KRW/자 예산 단가·웹 run_scout_intake를 일원화함'
+  reqs: [REQ-02]
