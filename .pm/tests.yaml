@@ -160,3 +160,4 @@
   actual: scout-batch-intake-ui 단위·HTTP 시험 통과 및 360x740 모바일·1440x900 데스크톱 실브라우저 일괄 선별→원클릭 검수 준비→#001 승인(콘솔·페이지 오류 0건, 모달 여백 9.29%) 검증 완료
   code_path: tests/scout-batch-intake-ui.test.mjs
   evidence_path: docs/IMPLEMENTATION_STATUS.md
+  commit: b9cbbd215ddfccfb061f7b1c6015538b18f5e65e
