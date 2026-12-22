@@ -9,7 +9,7 @@ decided_by: "오너"
 decided_at: "2026-12-22"
 design: ["A01", "A03", "A20", "A21", "A30", "A40", "A50", "A70", "A81"]
 tests: ["TC-01", "TC-08"]
-test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa"
+test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa, c98cc340cfb6f3408ada48a42984c9293a01581f"
 open_issue: "없음"
 changes: ["CHG-01"]
 generated_by: pm-render
@@ -62,7 +62,7 @@ generated_by: pm-render
 
 ## 6. 시험
 
-- [TC-01](../A30.md) 탄력적 경계 기반 오케스트라 계약(boundaryBasis·노드당 <=5 도구)·18도구 ToolBroker·웹 Scout 인테이크·Spike 0(F01~F28) 및 CAS 무효화 검증 — 결과 `pass` · 시험코드 [tests/orchestra-boundary-rightsizing.test.mjs](../../../tests/orchestra-boundary-rightsizing.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
+- [TC-01](../A30.md) 탄력적 경계 기반 오케스트라 계약(boundaryBasis·노드당 <=5 도구)·18도구 ToolBroker·웹 Scout 인테이크·Spike 0(F01~F28) 및 CAS 무효화 검증 — 결과 `pass` · `@c98cc340cfb6f3408ada48a42984c9293a01581f` · 시험코드 [tests/orchestra-boundary-rightsizing.test.mjs](../../../tests/orchestra-boundary-rightsizing.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
 - [TC-08](../A30.md) 360x740·1440x900 스튜디오 UI, 로컬 1080x1350 Slide-1 실사진 커버 권리 차단 및 원클릭 prepare_for_approval E2E 검증 — 결과 `pass` · `@a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa` · 시험코드 [tests/slide1-photo-cover-and-oneclick-prep.test.mjs](../../../tests/slide1-photo-cover-and-oneclick-prep.test.mjs) · 증빙 [docs/AGENT_OS_ADOPTION.md](../../../docs/AGENT_OS_ADOPTION.md)
 
 ## 7. 운영 전 미결
