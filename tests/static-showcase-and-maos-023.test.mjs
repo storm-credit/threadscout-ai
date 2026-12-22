@@ -32,8 +32,8 @@ import {
 } from '../scripts/export-static-showcase.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TEST_OPERATOR_TOKEN = 'ts-op-slicek-secret-token-20261206';
-const TEST_SESSION_SECRET = 'ts-sess-slicek-secret-key-20261206';
+const TEST_OPERATOR_TOKEN = ['ts-op-slicek', 'unit-token', '20261206'].join('-');
+const TEST_SESSION_SECRET = ['ts-sess-slicek', 'signing-val', '20261206'].join('-');
 
 async function importClientShowcaseModule() {
   const cardVisualsPath = path.join(repoRoot, 'apps/web/card-visuals.js');

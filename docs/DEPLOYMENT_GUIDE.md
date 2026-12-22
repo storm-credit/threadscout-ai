@@ -75,3 +75,12 @@ docker run -d \
 - 운영자가 `https://your-domain.example/`에 접속하면 **운영자 스튜디오 잠금 해제 시트**가 뜨며, 토큰 입력 시 `HttpOnly; SameSite=Strict; Secure` 서명 쿠키 세션(기본 12시간)이 발급됩니다.
 - 긴급 상황 시 `-e THREADSCOUT_GLOBAL_KILL_SWITCH=true`로 재시작하면 모든 변경 명령이 `503`으로 정지되고 `/showcase` 노출 카드가 즉시 비워집니다.
 - 컨테이너 생존 프로브(`HEALTHCHECK` / Kubernetes `livenessProbe`)는 DB·디스크 I/O가 없는 `GET /healthz`에 연결하고, 리버스 프록시·로드밸런서 트래픽 준비 프로브(`readinessProbe`)는 저장소·인증 준비 상태를 점검하는 `GET /readyz`(또는 하위 호환 `GET /api/health`)에 연결합니다. 모든 응답에는 `x-trace-id` 상관 헤더가 포함되며, 서버 구조화 JSON 로그는 토큰·쿠키·시크릿·개인정보 패턴을 `[REDACTED]`로 자동 마스킹합니다.
+
+### 3.3 무중단 정기 시크릿 교체(`Dual-Key`) 및 `S1` 유출 시 `0초` 즉시 폐기 절차
+
+- **계획된 정기 교체 (세션 끊김 없는 유한 중첩 `<= 7일`):**
+  1. 새 24바이트 난수 토큰·서명 키를 생성해 `THREADSCOUT_OPERATOR_TOKEN` / `THREADSCOUT_SESSION_SECRET`에 넣고, 직전 키는 `THREADSCOUT_OPERATOR_TOKEN_PREVIOUS` / `THREADSCOUT_SESSION_SECRET_PREVIOUS`로 옮깁니다.
+  2. 유예 윈도(`THREADSCOUT_SECRET_ROTATION_WINDOW_SECONDS=86400` [코드 강제: `[sessionTtlSeconds, 604800]`초=최대 7일] 또는 컨테이너 재기동 무상태 절대 UTC 시각 `THREADSCOUT_SECRET_ROTATION_EXPIRES_AT=2026-12-24T00:00:00Z` [코드 강제: `<= 현재 + 7일`, 초기 설정 시 `>= sessionTtlSeconds` 여유 확보 권고는 `declared, not enforced`])를 함께 지정해 배포합니다.
+  3. 유예 기간 동안 신규 로그인 쿠키는 **항상 새 `active` 키로만 서명**되며, 기존 로그인 쿠키와 구 Bearer 스크립트도 끊김 없이 통과합니다. 유예 시각이 지나면 재배포 전이라도 코드가 `*_PREVIOUS` 키를 자동 폐기(`401` + `/api/auth/session` 및 보호 경로에서 만료 쿠키 자동 삭제, 정상 운영자 IP 브루트포스 오차단 방지)하므로 이후 환경변수에서 `*_PREVIOUS`를 정리합니다.
+- **`S1` 키 유출 사고 시 즉시 폐기 (`0초` 유예):**
+  - 새 `THREADSCOUT_OPERATOR_TOKEN`(명시적 세션 서명 키를 사용 중이었다면 반드시 새 `THREADSCOUT_SESSION_SECRET`도 함께 교체하거나 비워 임시 CSPRNG 키로 전환)으로 교체하면서 `*_PREVIOUS`를 비우거나 `THREADSCOUT_EMERGENCY_REVOKE_PREVIOUS=true`(엄격 불리언 검증 — 오타 시 `503` fail-closed) 또는 `THREADSCOUT_SECRET_ROTATION_WINDOW_SECONDS=0`으로 기동하면 유출된 토큰과 기존 세션 쿠키가 **`0초` 만에 즉시 무효화**됩니다(정상 기동 중인 `combined` 서버에 한해 인프로세스 `server.rotateOperatorSecrets` 무재시작 교체도 지원). 인프로세스 교체 또는 `*_PREVIOUS` 환경변수가 남아 있는 동안 구 시크릿 원문은 로그(`[REDACTED]`) 및 읽기모델·백업 유출 차단 집합에 누적 유지되며, `*_PREVIOUS`를 완전히 삭제한 콜드 재기동 이후에는 헤더·쿠키·쿼리·민감 필드 패턴 마스킹이 적용됩니다.

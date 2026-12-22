@@ -5,7 +5,7 @@ env:
   smoke_test: pass
   parity: unknown
   git_ssot: true
-  secrets_tool: Floor Guard 고신뢰 시크릿 패턴 검사 활성 (로컬 gitleaks 바이너리는 NOT_MEASURED)
+  secrets_tool: 'Floor Guard 고신뢰 시크릿 패턴 + 동결 .gitleaksignore 검사 및 GitHub Actions SHA-256 고정 gitleaks v8.24.2 --redact 스캔 활성'
   backup_restore_tested: pass
 data_governance:
   inventory_done: true
@@ -78,6 +78,6 @@ ops_security:
   incident_runbook_defined: true
   threat_model_reviewed: true
   webhook_contract_tested: pass
-  dependency_lock_and_rotation: false
+  dependency_lock_and_rotation: true
   license_and_asset_cleared: pass
   post_deploy_smoke_tested: not_run

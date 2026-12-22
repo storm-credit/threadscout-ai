@@ -34,3 +34,9 @@
 - {seq: 33, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 192e3c5ad95002e8cfb424fc0e33b2b2a790f81922a8d56f8c8af57ba71fdc43, exit: 0}
 - {seq: 34, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 61b622bcd9681830e0bbe0db6184889a84148bc5eca294e62c7f81b9d6d9953b, exit: 0}
 - {seq: 35, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 61b622bcd9681830e0bbe0db6184889a84148bc5eca294e62c7f81b9d6d9953b, exit: 0}
+- {seq: 36, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: c6fee3df64a0d8a39ab0fdf5cf9104a6c5efa56c09a6bcf78477ad48df963f90, exit: 0}
+- {seq: 37, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: c6fee3df64a0d8a39ab0fdf5cf9104a6c5efa56c09a6bcf78477ad48df963f90, exit: 0}
+- {seq: 38, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: df3699a94a04e67eda3c39a7dbef41de606f205f2984d099640048334d386551, exit: 0}
+- {seq: 39, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: df3699a94a04e67eda3c39a7dbef41de606f205f2984d099640048334d386551, exit: 0}
+- {seq: 40, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: df3699a94a04e67eda3c39a7dbef41de606f205f2984d099640048334d386551, exit: 0}
+- {seq: 41, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: df3699a94a04e67eda3c39a7dbef41de606f205f2984d099640048334d386551, exit: 0}

@@ -1,0 +1,4 @@
+# Frozen historical false-positive fingerprints (audited 2026-12-22 in Slice Q; net-new entries blocked by Floor Guard in scripts/check-governance-and-floor.mjs)
+26b1e28cb034237442af214f72d94a70e7d78f15:tests/static-showcase-and-maos-023.test.mjs:generic-api-key:36
+baa85e5bbd839e32c51ab9a025928ac26f1ac11d:tests/static-showcase-and-maos-023.test.mjs:generic-api-key:36
+6047b76571f558941ae7a5aa6ca186229afc633f:README.md:generic-api-key:70
