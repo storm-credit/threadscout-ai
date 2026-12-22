@@ -31,7 +31,7 @@ test('canonical hashing is stable across object key order', () => {
   assert.equal(sha256({ b: 2, a: 1 }), sha256({ a: 1, b: 2 }));
 });
 
-test('version manifest contains prompt and schema hashes for exactly six agents', () => {
+test('version manifest contains prompt and schema hashes for every registered orchestra node', () => {
   const manifest = buildVersionManifest();
   assert.deepEqual(Object.keys(manifest.promptHashes), AGENT_REGISTRY.map((agent) => agent.id));
   assert.deepEqual(Object.keys(manifest.schemaHashes), AGENT_REGISTRY.map((agent) => agent.id));
@@ -87,7 +87,7 @@ test('tampering with a persisted event is detected', async () => {
   });
 });
 
-test('runtime execution persists six versioned artifacts and an auditable run chain', async () => {
+test('runtime execution persists five versioned artifacts (1 deterministic plan + 4 specialists) and an auditable run chain', async () => {
   await withStore(async (store) => {
     const runtime = createReplayModelRuntime({ replays: createSinbakReplayHandlers() });
     const result = await executeWithModelRuntime({
@@ -97,9 +97,9 @@ test('runtime execution persists six versioned artifacts and an auditable run ch
       runId: 'run-persisted'
     });
     assert.equal(result.run.status, 'completed_local_only');
-    assert.equal(Object.keys(result.artifactHashes).length, 6);
+    assert.equal(Object.keys(result.artifactHashes).length, AGENT_REGISTRY.length);
     const events = await store.readRunEvents('run-persisted');
-    assert.equal(events.filter((event) => event.type === 'artifact_saved').length, 6);
+    assert.equal(events.filter((event) => event.type === 'artifact_saved').length, AGENT_REGISTRY.length);
     assert.ok(events.some((event) => event.type === 'human_decision_recorded'));
     assert.ok(events.some((event) => event.type === 'local_queue_recorded'));
     const chain = await store.validateRunChain('run-persisted');

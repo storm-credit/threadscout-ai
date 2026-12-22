@@ -2,7 +2,9 @@ import {
   AGENT_IDS,
   AGENT_REGISTRY,
   DETERMINISTIC_SERVICES,
+  SPECIALIST_AGENTS,
   getAgentById,
+  isSpecialistAgentId,
   validateAgentRegistry
 } from './agent-registry.mjs';
 import { validateAgentArtifact } from './contracts.mjs';
@@ -11,7 +13,6 @@ export const RUN_STAGE_IDS = Object.freeze({
   INTAKE: 'intake',
   DISCOVERY: 'discovery',
   VERIFICATION: 'verification',
-  STRATEGY: 'strategy',
   DRAFTING: 'drafting',
   REVIEW: 'review',
   HUMAN_APPROVAL: 'human_approval',
@@ -60,26 +61,28 @@ export function createOrchestraPlan({
 
   const exactCandidateProvided = candidateMode === 'exact_user_supplied' && Boolean(candidateId);
   const stages = [
-    stage(RUN_STAGE_IDS.INTAKE, '목표·제약·성공조건 확정', AGENT_IDS.ORCHESTRATOR, 'run_plan'),
+    stage(RUN_STAGE_IDS.INTAKE, '목표·제약·성공조건 결정론적 확정', AGENT_IDS.ORCHESTRATOR, 'run_plan', {
+      deterministic: true
+    }),
     stage(RUN_STAGE_IDS.DISCOVERY, '제품 후보 발굴', AGENT_IDS.SCOUT, 'candidate_set', {
       skippable: true,
       skipped: exactCandidateProvided,
       skipReason: exactCandidateProvided ? '사용자가 정확한 제품 후보를 지정함' : null
     }),
     stage(RUN_STAGE_IDS.VERIFICATION, '제품·근거·권리 검증', AGENT_IDS.VERIFIER, 'evidence_packet'),
-    stage(RUN_STAGE_IDS.STRATEGY, '독자·가치·4개 관점 설계', AGENT_IDS.STRATEGIST, 'content_brief'),
-    stage(RUN_STAGE_IDS.DRAFTING, 'Threads 초안 4개 작성', AGENT_IDS.WRITER, 'draft_bundle'),
-    stage(RUN_STAGE_IDS.REVIEW, '사실·중복·고지·정책 최종 검수', AGENT_IDS.GUARDIAN, 'review_report'),
+    stage(RUN_STAGE_IDS.DRAFTING, '4관점 전략 설계 및 Threads 초안 4개 작성', AGENT_IDS.WRITER, 'draft_bundle'),
+    stage(RUN_STAGE_IDS.REVIEW, '사실·중복·고지·정책 독립 최종 검수', AGENT_IDS.GUARDIAN, 'review_report'),
     stage(RUN_STAGE_IDS.HUMAN_APPROVAL, '사용자 최종 승인', 'human', 'human_decision'),
     stage(RUN_STAGE_IDS.LOCAL_QUEUE, '승인된 글만 로컬 대기열 등록', 'scheduler', 'queue_record')
   ];
 
   return {
-    version: 1,
+    version: 2,
     objective: objective.trim(),
     candidateMode,
     candidateId,
     riskProfile,
+    specialistCount: SPECIALIST_AGENTS.length,
     fixedAgentCount: AGENT_REGISTRY.length,
     roster: AGENT_REGISTRY.map((agent) => agent.id),
     loopLimits: { ...DEFAULT_LOOP_LIMITS, ...loopLimits },
@@ -91,20 +94,28 @@ export function createOrchestraPlan({
 
 export function validateOrchestraPlan(plan) {
   const errors = [];
-  const agentIds = new Set(AGENT_REGISTRY.map((agent) => agent.id));
+  const registryCheck = validateAgentRegistry();
+  if (!registryCheck.ok) errors.push(...registryCheck.errors);
 
-  if (plan.fixedAgentCount !== 6 || plan.roster?.length !== 6) {
-    errors.push('Plan must use the fixed six-agent roster.');
+  const registeredIds = new Set(AGENT_REGISTRY.map((agent) => agent.id));
+  const specialistIds = SPECIALIST_AGENTS.map((agent) => agent.id);
+
+  if (!Array.isArray(plan.roster) || plan.roster.length !== AGENT_REGISTRY.length) {
+    errors.push('Plan roster must match the active registered nodes.');
   }
-  if (new Set(plan.roster ?? []).size !== 6) errors.push('Plan roster must contain six unique agents.');
-  if (plan.roster?.some((id) => !agentIds.has(id))) errors.push('Plan contains an unknown agent.');
+  if (new Set(plan.roster ?? []).size !== (plan.roster ?? []).length) {
+    errors.push('Plan roster must contain unique node IDs.');
+  }
+  if (plan.roster?.some((id) => !registeredIds.has(id))) errors.push('Plan contains an unknown agent.');
   if (!plan.stages?.some((item) => item.id === RUN_STAGE_IDS.HUMAN_APPROVAL)) {
     errors.push('Human approval gate is required.');
   }
 
-  const assignedAgents = new Set((plan.stages ?? []).map((item) => item.assignedTo).filter((id) => agentIds.has(id)));
-  if ([...agentIds].some((id) => !assignedAgents.has(id))) {
-    errors.push('Every fixed agent must have a defined stage, even when that stage is skipped for a run.');
+  const assignedSpecialists = new Set(
+    (plan.stages ?? []).map((item) => item.assignedTo).filter((id) => isSpecialistAgentId(id))
+  );
+  if (specialistIds.some((id) => !assignedSpecialists.has(id))) {
+    errors.push('Every registered specialist must have a defined stage, even when skipped for a run.');
   }
 
   const approvalIndex = stageIndex(plan, RUN_STAGE_IDS.HUMAN_APPROVAL);
@@ -122,7 +133,7 @@ export function validateOrchestraPlan(plan) {
   }
 
   for (const item of plan.stages ?? []) {
-    if (agentIds.has(item.assignedTo) && !getAgentById(item.assignedTo)) {
+    if (registeredIds.has(item.assignedTo) && !getAgentById(item.assignedTo)) {
       errors.push(`Unknown assigned agent: ${item.assignedTo}`);
     }
   }
@@ -134,17 +145,34 @@ export function createRunState(plan, runId = `run-${Date.now()}`) {
   const validation = validateOrchestraPlan(plan);
   if (!validation.ok) throw new Error(`Invalid orchestra plan: ${validation.errors.join(' | ')}`);
 
+  const createdAt = new Date().toISOString();
+  const deterministicRunPlan = {
+    type: 'run_plan',
+    runId,
+    createdAt,
+    objective: plan.objective,
+    nicheId: 'sinbak-items',
+    constraints: ['노드당 도구 5개 이하 경계 기반 오케스트라', 'Scout skip은 사용자 지정 경로에서만 허용', '외부 네트워크/자동 게시 금지'],
+    successCriteria: ['Verifier 근거 권위 확정', '4관점 전략 및 1:1 초안 4개 생성', 'Guardian 독립 검수 통과', '사람 승인 전 정지'],
+    stopConditions: ['제품 동일성 미확정', '예산 상한 도달', '미검증 사실 전달', 'Guardian block']
+  };
+
   return {
     runId,
     plan,
     status: 'ready',
-    cursor: 0,
-    artifacts: {},
+    cursor: 1,
+    artifacts: {
+      run_plan: deterministicRunPlan
+    },
     blockers: [],
     invocationCounts: Object.fromEntries(plan.roster.map((id) => [id, 0])),
     revisionCounts: { scoutRefinement: 0, writerRevision: 0 },
     humanDecision: null,
-    events: [{ type: 'run_created', createdAt: new Date().toISOString() }]
+    events: [
+      { type: 'run_created', createdAt },
+      { type: 'deterministic_intake_completed', agentId: AGENT_IDS.ORCHESTRATOR, stageId: RUN_STAGE_IDS.INTAKE, createdAt }
+    ]
   };
 }
 
@@ -189,13 +217,13 @@ function routeUnresolvedVerification(next, artifact) {
 }
 
 export function submitAgentArtifact(run, agentId, artifact) {
+  if (artifact?.runId !== run.runId) {
+    throw new Error(`Artifact runId ${artifact?.runId ?? 'missing'} does not match ${run.runId}.`);
+  }
   const current = getCurrentStage(run);
   if (!current) throw new Error('Run has no remaining stage.');
   if (current.assignedTo !== agentId) {
     throw new Error(`Expected ${current.assignedTo} at ${current.id}; received ${agentId}.`);
-  }
-  if (artifact?.runId !== run.runId) {
-    throw new Error(`Artifact runId ${artifact?.runId ?? 'missing'} does not match ${run.runId}.`);
   }
   if (agentId !== AGENT_IDS.ORCHESTRATOR && totalSpecialistInvocations(run) >= run.plan.loopLimits.totalAgentInvocations) {
     throw new Error('Total specialist invocation limit reached.');
@@ -227,7 +255,7 @@ export function submitAgentArtifact(run, agentId, artifact) {
         next.blockers = ['Writer revision limit reached.', ...artifact.blockers];
       } else {
         next.revisionCounts.writerRevision += 1;
-        next.cursor = stageIndex(run.plan, RUN_STAGE_IDS.DRAFTING);
+        next.cursor = stageIndex(next.plan, RUN_STAGE_IDS.DRAFTING);
         next.status = 'revision_requested';
         next.blockers = [...artifact.blockers];
       }
@@ -256,7 +284,7 @@ export function recordHumanDecision(run, decision, actor = 'user') {
   next.events.push({ type: 'human_decision', decision, actor, createdAt: new Date().toISOString() });
 
   if (decision === 'approved') {
-    next.cursor = stageIndex(run.plan, RUN_STAGE_IDS.LOCAL_QUEUE);
+    next.cursor = stageIndex(next.plan, RUN_STAGE_IDS.LOCAL_QUEUE);
     next.status = 'approved_for_local_queue';
   } else {
     next.status = decision;

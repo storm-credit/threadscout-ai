@@ -1,4 +1,4 @@
-import { AGENT_REGISTRY } from './agent-registry.mjs';
+import { AGENT_IDS, isSpecialistAgentId } from './agent-registry.mjs';
 import {
   completeLocalQueue,
   createOrchestraPlan,
@@ -8,8 +8,6 @@ import {
   submitAgentArtifact
 } from './orchestrator.mjs';
 import { attachArtifactMetadata, buildVersionManifest, sha256 } from './versioning.mjs';
-
-const AGENT_IDS = new Set(AGENT_REGISTRY.map((agent) => agent.id));
 
 export async function executeWithModelRuntime({
   runtime,
@@ -33,18 +31,35 @@ export async function executeWithModelRuntime({
   let currentEvidenceHash = null;
 
   try {
-    if (store) {
-      await store.appendRunEvent(run.runId, 'run_created', {
-        objective: run.plan.objective,
-        planHash: sha256(run.plan),
-        manifestHash: versionManifest.manifestHash,
-        provider: runtime.provider ?? 'unknown'
+    if (run.artifacts.run_plan) {
+      const versionedPlan = attachArtifactMetadata({
+        agentId: AGENT_IDS.ORCHESTRATOR,
+        artifact: run.artifacts.run_plan,
+        manifest: versionManifest,
+        parentArtifactHashes: [],
+        evidenceHash: null
       });
+      run.artifacts.run_plan = versionedPlan;
+      artifactHashes.run_plan = versionedPlan._meta.artifactHash;
+      if (store) {
+        await store.appendRunEvent(run.runId, 'run_created', {
+          objective: run.plan.objective,
+          planHash: sha256(run.plan),
+          manifestHash: versionManifest.manifestHash,
+          provider: runtime.provider ?? 'unknown'
+        });
+        const storedPlan = await store.saveArtifact({
+          runId: run.runId,
+          agentId: AGENT_IDS.ORCHESTRATOR,
+          artifact: versionedPlan
+        });
+        storageHashes.run_plan = storedPlan.storageHash;
+      }
     }
 
     while (true) {
       const stage = getCurrentStage(run);
-      if (!stage || !AGENT_IDS.has(stage.assignedTo)) break;
+      if (!stage || !isSpecialistAgentId(stage.assignedTo)) break;
       const rawArtifact = await runtime.invoke({
         agentId: stage.assignedTo,
         runId: run.runId,

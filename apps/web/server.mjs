@@ -7,6 +7,7 @@ import { applySuppressionToState, SuppressionApplicationStore } from './candidat
 import { ManualProductOrchestratorService } from './manual-orchestrator.mjs';
 import { SURFACE_MODES, createOperatorAuthController, normalizeHostname } from './operator-auth.mjs';
 import { SqliteApplicationStore, isNodeSqliteAvailable } from '../../packages/database/src/sqlite-store.mjs';
+import { AGENT_REGISTRY, SPECIALIST_AGENTS } from '../../packages/orchestra/src/agent-registry.mjs';
 import {
   buildLiveActivationPreflightReport,
   toPublicWebPreflightSummary
@@ -534,7 +535,8 @@ export function createThreadScoutServer({
           authPosture: auth.config.authPosture,
           authRequired: auth.config.authRequired,
           operatorStudioAvailable: true,
-          fixedAgentCount: 6,
+          fixedAgentCount: AGENT_REGISTRY.length,
+          specialistCount: SPECIALIST_AGENTS.length,
           orchestratorOnlyDispatch: true,
           persistence: useJsonStore ? 'server_atomic_json_local_interprocess_locked' : 'server_sqlite_wal_acid_fts5',
           persistenceScope: useJsonStore ? 'single_host_local_filesystem' : 'single_host_sqlite_wal',

@@ -10,6 +10,8 @@ function charLength(value) {
 }
 
 export const MICRO_KRW_PER_KRW = 1_000_000;
+export const DEFAULT_KRW_PER_THOUSAND_CHARS = 1.2;
+export const DEFAULT_MICRO_KRW_PER_CHAR = 1_200;
 
 export function krwToMicroKrw(krw) {
   const num = Number(krw ?? 0);
@@ -33,7 +35,7 @@ export function createLifecycleBudgetTracker({
   maxCostKrw = 150,
   maxTotalChars = 120000,
   maxInvocations = 16,
-  krwPerThousandChars = 1.2
+  krwPerThousandChars = DEFAULT_KRW_PER_THOUSAND_CHARS
 } = {}) {
   const buckets = new Map();
   const maxCostMicroKrw = Math.max(1, krwToMicroKrw(maxCostKrw));
@@ -152,6 +154,11 @@ export function createReplayModelRuntime({
   }) {
     const agent = getAgentById(agentId);
     if (!agent) throw new Error(`Unknown agent: ${agentId}`);
+    if (agent.kind !== 'specialist' || agent.decisionMode === 'deterministic_router') {
+      throw new Error(
+        `Agent ${agentId} is not an invocable model specialist (kind=${agent.kind}, decisionMode=${agent.decisionMode ?? 'model'}) and cannot be invoked through ModelRuntime.`
+      );
+    }
     const budget = config.agents[agentId];
     const effectiveBudgetKey = candidateId || runId || 'default-candidate';
     attempts[agentId] += 1;

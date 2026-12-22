@@ -61,7 +61,7 @@ async function withServer(storageMode, fn) {
   }
 }
 
-test('Calibrated checker: cryptographic extract sha256, bidirectional traceability, and 6-agent <=5 bound fail on known-bad inputs (AT-39)', async () => {
+test('Calibrated checker: cryptographic extract sha256, bidirectional traceability, and elastic boundary <=5 bound fail on known-bad inputs (AT-39)', async () => {
   const realClaudeMd = await readFile(path.join(repoRoot, 'CLAUDE.md'), 'utf8');
 
   const over200Lines = `${realClaudeMd}\n${Array.from({ length: 100 }, (_, i) => `Pad ${i}`).join('\n')}`;
@@ -101,21 +101,18 @@ test('Calibrated checker: cryptographic extract sha256, bidirectional traceabili
   assert.ok(badTrace.errors.some((e) => e.includes('AT-99')));
   assert.ok(badTrace.errors.some((e) => e.includes('MISSING_SPEC_DOC')));
 
-  // Calibrated 6-agent & <= 5 tool action-space checker
+  // Calibrated elastic boundary-governed & <= 5 tool action-space checker
   const badAgents = evaluateAgentActionSpace({
     registry: [
-      { id: 'orchestrator', allowedTools: ['a', 'b'] },
-      { id: 'scout', allowedTools: ['a'] },
-      { id: 'verifier', allowedTools: ['1', '2', '3', '4', '5', '6'] },
-      { id: 'strategist', allowedTools: ['a'] },
-      { id: 'writer', allowedTools: ['a'] },
-      { id: 'guardian', allowedTools: ['a'] },
-      { id: 'price_watcher', allowedTools: ['a'] }
-    ],
-    validation: { ok: true, errors: [] }
+      { id: 'orchestrator', kind: 'controller', decisionMode: 'deterministic_router', modelChoices: 0, mission: 'm', produces: ['p'], stopConditions: ['s'], allowedTools: ['a', 'b'] },
+      { id: 'scout', kind: 'specialist', boundaryBasis: ['different_evidence_regime'], mission: 'm', produces: ['p'], stopConditions: ['s'], handoffTo: ['orchestrator'], allowedTools: ['a'] },
+      { id: 'verifier', kind: 'specialist', boundaryBasis: ['different_evidence_regime'], owns: ['price_stock_seller_snapshot'], mission: 'm', produces: ['p'], stopConditions: ['s'], handoffTo: ['orchestrator'], allowedTools: ['1', '2', '3', '4', '5', '6'] },
+      { id: 'viewpoint_strategist', kind: 'specialist', boundaryBasis: [], mission: 'm', produces: ['p'], stopConditions: ['s'], handoffTo: ['orchestrator'], allowedTools: ['a'] },
+      { id: 'price_watcher', kind: 'specialist', boundaryBasis: ['different_evidence_regime'], mission: 'm', produces: ['p'], stopConditions: ['s'], handoffTo: ['orchestrator'], allowedTools: ['a'] }
+    ]
   });
   assert.equal(badAgents.ok, false);
-  assert.ok(badAgents.errors.some((e) => e.includes('Expected exactly 6 agents, got 7')));
+  assert.ok(badAgents.errors.some((e) => e.includes('boundaryBasis')));
   assert.ok(badAgents.errors.some((e) => e.includes('Forbidden dedicated price agent')));
   assert.ok(badAgents.errors.some((e) => e.includes('exceeds <= 5 local action-space tool bound')));
 
@@ -123,7 +120,8 @@ test('Calibrated checker: cryptographic extract sha256, bidirectional traceabili
   assert.equal(liveRepoCheck.ok, true, `Expected repo governance green, got: ${liveRepoCheck.errors.join(' | ')}`);
   assert.equal(liveRepoCheck.rootCheck.extractShaPrefix, EXPECTED_BOUNDARY_SHA_PREFIX);
   assert.ok(['MEASURED', 'MEASURED_SHALLOW_HEAD'].includes(liveRepoCheck.floorCheck.diffStatus));
-  assert.equal(liveRepoCheck.agentCount, 6);
+  assert.equal(liveRepoCheck.agentCount, 5);
+  assert.equal(liveRepoCheck.agentCheck.specialistCount, 4);
   assert.ok(liveRepoCheck.rootCheck.totalLines <= 200);
 });
 

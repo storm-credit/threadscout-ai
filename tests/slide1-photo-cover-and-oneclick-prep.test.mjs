@@ -328,10 +328,9 @@ test('1-Click Orchestrator `prepare_for_approval` & `stale` rebuild E2E (`sqlite
       const prep1 = await cmd(`m-prep-1-${storageMode}`, 'prepare_for_approval', id1, c1.revision, prepPayload1);
       assert.equal(prep1.status, 200);
       assert.equal(prep1.body.pipelineStatus, 'ready_for_human_approval');
-      assert.deepEqual(prep1.body.completedStages, ['verifier', 'strategist', 'writer', 'guardian']);
+      assert.deepEqual(prep1.body.completedStages, ['verifier', 'writer', 'guardian']);
       assert.deepEqual(prep1.body.orchestrationReceipt.route, [
         'orchestrator', 'verifier', 'orchestrator',
-        'strategist', 'orchestrator',
         'writer', 'orchestrator',
         'guardian', 'orchestrator'
       ]);
@@ -342,15 +341,15 @@ test('1-Click Orchestrator `prepare_for_approval` & `stale` rebuild E2E (`sqlite
       assert.equal(c1.showcaseProjected, false);
       assert.equal(c1.draftTone, 'plain');
       assert.equal(c1.guardian.decision, 'pass');
-      assert.equal(c1.epochBudget.invocations, 4);
+      assert.equal(c1.epochBudget.invocations, 3);
 
       // Idempotent replay with identical `requestId` + original `expectedRevision` returns `200` (`idempotentReplay: true`) without charging extra budget, while different payload throws `409`!
       const replay1 = await cmd(`m-prep-1-${storageMode}`, 'prepare_for_approval', id1, 1, prepPayload1);
       assert.equal(replay1.status, 200);
       assert.equal(replay1.body.idempotentReplay, true);
       assert.equal(replay1.body.pipelineStatus, 'ready_for_human_approval');
-      assert.deepEqual(replay1.body.completedStages, ['verifier', 'strategist', 'writer', 'guardian']);
-      assert.equal(findCand(replay1.body.today, id1).epochBudget.invocations, 4);
+      assert.deepEqual(replay1.body.completedStages, ['verifier', 'writer', 'guardian']);
+      assert.equal(findCand(replay1.body.today, id1).epochBudget.invocations, 3);
 
       const conflictReuse = await cmd(`m-prep-1-${storageMode}`, 'prepare_for_approval', id1, 1, {
         ...prepPayload1,
@@ -389,8 +388,8 @@ test('1-Click Orchestrator `prepare_for_approval` & `stale` rebuild E2E (`sqlite
       c1 = findCand(staleGuard.body.today, id1);
       assert.equal(c1.workflowState, 'guardian_pass');
 
-      // Advance `c1` to `invocations === 14` (leaving 2 of 16 invocations), re-approve, schedule an active post, and prove mid-pipeline `AT-48` `429 budget_exhausted` (`k = 2`: Verifier + Strategist run in memory, Writer overflows at 17 > 16) rolls back 100% of state across live read AND cold store reload!
-      while (c1.epochBudget.invocations < 14) {
+      // Advance `c1` to `invocations === 15` (leaving 1 of 16 invocations), re-approve, schedule an active post, and prove mid-pipeline `AT-48` `429 budget_exhausted` (`k = 1`: Verifier runs in memory, unified Writer overflows at 17 > 16) rolls back 100% of state across live read AND cold store reload!
+      while (c1.epochBudget.invocations < 15) {
         const dRes = await cmd(`m-burnd-${storageMode}-${c1.epochBudget.invocations}`, 'request_drafts', id1, c1.revision, { tone: 'polite' });
         assert.equal(dRes.status, 200);
         c1 = findCand(dRes.body.today, id1);
@@ -398,7 +397,7 @@ test('1-Click Orchestrator `prepare_for_approval` & `stale` rebuild E2E (`sqlite
         assert.equal(gRes.status, 200);
         c1 = findCand(gRes.body.today, id1);
       }
-      assert.equal(c1.epochBudget.invocations, 14);
+      assert.equal(c1.epochBudget.invocations, 15);
       const reApp1 = await cmd(`m-reapp-1-${storageMode}`, 'review_decision', id1, c1.revision, {
         decision: 'approved',
         draftId: 'draft-1'
@@ -428,7 +427,7 @@ test('1-Click Orchestrator `prepare_for_approval` & `stale` rebuild E2E (`sqlite
       assert.equal(c1AfterOverflow.revision, revBeforeOverflow);
       assert.equal(c1AfterOverflow.workflowState, 'approved');
       assert.equal(c1AfterOverflow.variant, '매트블랙 3구 확장형');
-      assert.equal(c1AfterOverflow.epochBudget.invocations, 14);
+      assert.equal(c1AfterOverflow.epochBudget.invocations, 15);
       assert.equal(c1AfterOverflow.drafts.length, 4);
       const activeSchedAfterOverflow = todayAfterOverflow.queue.find((s) => s.scheduleId === scheduleIdBeforeOverflow);
       assert.equal(activeSchedAfterOverflow.status, 'scheduled');
@@ -562,7 +561,7 @@ test('1-Click Orchestrator `prepare_for_approval` & `stale` rebuild E2E (`sqlite
       });
       assert.equal(prepRawUrl.status, 200);
       assert.equal(prepRawUrl.body.pipelineStatus, 'stopped_guardian_attention');
-      assert.deepEqual(prepRawUrl.body.completedStages, ['verifier', 'strategist', 'writer', 'guardian']);
+      assert.deepEqual(prepRawUrl.body.completedStages, ['verifier', 'writer', 'guardian']);
       c3 = findCand(prepRawUrl.body.today, id3);
       assert.equal(c3.guardian.decision, 'block');
 
@@ -579,7 +578,7 @@ test('1-Click Orchestrator `prepare_for_approval` & `stale` rebuild E2E (`sqlite
         assert.equal(reloadedC1.revision, revBeforeOverflow);
         assert.equal(reloadedC1.workflowState, 'approved');
         assert.equal(reloadedC1.variant, '매트블랙 3구 확장형');
-        assert.equal(reloadedC1.epochBudget.invocations, 14);
+        assert.equal(reloadedC1.epochBudget.invocations, 15);
         assert.equal(reloadedC1.drafts.length, 4);
         assert.equal(reloadedToday.queue.find((s) => s.scheduleId === scheduleIdBeforeOverflow)?.status, 'scheduled');
       } finally {

@@ -107,7 +107,7 @@ test('specialist commands are supervised by Orchestrator and return control to i
       candidateId: candidate.id,
       expectedRevision: current.revision
     });
-    assert.deepEqual(strategies.orchestrationReceipt.route, ['orchestrator', 'strategist', 'orchestrator']);
+    assert.deepEqual(strategies.orchestrationReceipt.route, ['orchestrator', 'writer', 'orchestrator']);
   });
 });
 

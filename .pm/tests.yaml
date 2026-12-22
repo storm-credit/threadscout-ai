@@ -1,15 +1,15 @@
 - id: TC-01
-  title: 고정 6에이전트 허브 계약·도구 상한(<=5)·Spike 0 골든 픽스처(F01~F28) 및 CAS 무효화 검증
+  title: 탄력적 경계 기반 오케스트라 계약(boundaryBasis·노드당 <=5 도구)·18도구 ToolBroker·웹 Scout 인테이크·Spike 0(F01~F28) 및 CAS 무효화 검증
   reqs: [REQ-02, REQ-05]
   env: local
   kind: unit
   negative_case: true
-  baseline_expected: 6에이전트 외 등록·허용 외 도구·구버전 CAS·예산 초과(F12) 모두 차단 및 영수증 기록
-  expected: 6에이전트 외 등록·허용 외 도구·구버전 CAS·예산 초과(F12) 모두 차단 및 영수증 기록
+  baseline_expected: 경계 미달·가격 전용·5개 초과 도구·허용 외 도구·구버전 CAS·예산 초과(F12) 모두 차단 및 3/4/5 전문 에이전트 탄력 통과
+  expected: 경계 미달·가격 전용·5개 초과 도구·허용 외 도구·구버전 CAS·예산 초과(F12) 모두 차단 및 3/4/5 전문 에이전트 탄력 통과
   result: pass
-  actual: master-harness-spike0 및 check:governance 6에이전트(<=5 tools) 전수 통과
-  commit: a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa
-  code_path: tests/master-harness-spike0.test.mjs
+  actual: orchestra-boundary-rightsizing, master-harness-spike0 및 check:governance 탄력 경계(1 controller + 4 specialists, <=5 tools) 전수 통과
+  commit: c98cc340cfb6f3408ada48a42984c9293a01581f
+  code_path: tests/orchestra-boundary-rightsizing.test.mjs
   evidence_path: docs/IMPLEMENTATION_STATUS.md
 
 - id: TC-02

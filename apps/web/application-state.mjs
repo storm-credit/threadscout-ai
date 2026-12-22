@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { AGENT_IDS, AGENT_REGISTRY, validateAgentRegistry } from '../../packages/orchestra/src/agent-registry.mjs';
+import {
+  AGENT_IDS,
+  AGENT_REGISTRY,
+  SPECIALIST_AGENTS,
+  validateAgentRegistry
+} from '../../packages/orchestra/src/agent-registry.mjs';
+import { DEFAULT_MICRO_KRW_PER_CHAR } from '../../packages/orchestra/src/model-runtime.mjs';
+import { scoreSinbakCandidate } from '../../packages/orchestra/src/niche-profile.mjs';
 import { buildVersionManifest, canonicalStringify, sha256 } from '../../packages/orchestra/src/versioning.mjs';
 import {
   MATCH_STATE_LABELS_KO,
@@ -59,6 +66,10 @@ import {
   buildCandidateProvenance
 } from '../../packages/core/src/provenance-lineage.mjs';
 import { fenceUntrustedPayload } from '../../packages/orchestra/src/passive-data-fencer.mjs';
+import {
+  DUPLICATE_STATES,
+  assessCandidateDuplicate
+} from './candidate-dedupe.mjs';
 import {
   evaluateEvidenceReadiness,
   evaluateFreshness,
@@ -185,11 +196,14 @@ function safeDiscoveryMediaState(value) {
  */
 function collectSources(candidate) {
   const sources = [];
+  const sourceType = candidate.synthetic
+    ? 'fixture_owner_source'
+    : (candidate.sourceMode === 'scout_discovered' ? 'scout_discovered_reference' : 'owner_supplied_reference');
   if (candidate.sourceRef) {
     sources.push({
       id: 'owner-source-' + sha256(candidate.sourceRef).slice(0, 12),
       originId: candidate.sourceOrigin || 'owner_primary',
-      type: candidate.synthetic ? 'fixture_owner_source' : 'owner_supplied_reference',
+      type: sourceType,
       ref: candidate.sourceRef
     });
   }
@@ -197,7 +211,7 @@ function collectSources(candidate) {
     sources.push({
       id: 'owner-corroboration-' + sha256(candidate.corroborationRef).slice(0, 12),
       originId: candidate.corroborationOrigin || 'owner_secondary',
-      type: candidate.synthetic ? 'fixture_owner_source' : 'owner_supplied_reference',
+      type: sourceType,
       ref: candidate.corroborationRef
     });
   }
@@ -347,8 +361,11 @@ function chargeEpochBudget(candidate, { chars = 600 } = {}) {
   const addedChars = Math.max(100, Math.round(Number(chars) || 0));
   const nextInvocations = eb.invocations + 1;
   const nextChars = eb.totalChars + addedChars;
-  // 1.5 KRW per 1,000 chars = 1,500 micro-KRW per char (monotonic exact integer accumulation)
-  const nextCostMicroKrw = Math.max(prevCostMicroKrw + addedChars * 1500, nextChars * 1500);
+  // Unified 1.2 KRW per 1,000 chars = 1,200 micro-KRW per char (`DEFAULT_MICRO_KRW_PER_CHAR`, exact integer arithmetic)
+  const nextCostMicroKrw = Math.max(
+    prevCostMicroKrw + addedChars * DEFAULT_MICRO_KRW_PER_CHAR,
+    nextChars * DEFAULT_MICRO_KRW_PER_CHAR
+  );
   const nextCost = nextCostMicroKrw / MICRO_KRW_PER_KRW;
   if (nextInvocations > eb.maxInvocations || nextCostMicroKrw > maxCostMicroKrw) {
     throw new ApplicationCommandError(
@@ -402,7 +419,7 @@ function bump(candidate, clock, event, details = {}) {
   candidate.materialRevision = materialRevision(candidate);
 }
 
-function createCandidate(payload, { id = `candidate-${randomUUID()}`, synthetic = false, clock } = {}) {
+function createCandidate(payload, { id = `candidate-${randomUUID()}`, synthetic = false, sourceMode = null, clock } = {}) {
   const name = cleanString(payload.name, { required: true, max: 160, label: 'name' });
   const brand = cleanString(payload.brand, { max: 120 });
   const model = cleanString(payload.model, { max: 120 });
@@ -462,6 +479,12 @@ function createCandidate(payload, { id = `candidate-${randomUUID()}`, synthetic 
   const hardIntakeBlocked =
     initialIssueDecision.routeOutcome === 'block'
     || initialMediaResolution.selectedTreatment === 'blocked';
+  const resolvedSourceMode = synthetic
+    ? 'synthetic_fixture'
+    : (sourceMode === 'scout_discovered' ? 'scout_discovered' : 'owner_supplied');
+  const defaultIntakeBlocker = resolvedSourceMode === 'scout_discovered'
+    ? 'Scout 발굴 후보의 원본 출처·동일성·권리 근거를 검증해야 합니다.'
+    : '사용자 제공 제품 근거를 확인해야 합니다.';
   const initialBlockers = hardIntakeBlocked
     ? [
         ...initialIssueDecision.blockers,
@@ -469,11 +492,11 @@ function createCandidate(payload, { id = `candidate-${randomUUID()}`, synthetic 
       ]
     : initialIssueDecision.blockers.length > 0
       ? [...initialIssueDecision.blockers]
-      : ['사용자 제공 제품 근거를 확인해야 합니다.'];
+      : [defaultIntakeBlocker];
 
   const candidate = {
     id,
-    sourceMode: synthetic ? 'synthetic_fixture' : 'owner_supplied',
+    sourceMode: resolvedSourceMode,
     synthetic,
     name,
     brand,
@@ -544,7 +567,7 @@ function createCandidate(payload, { id = `candidate-${randomUUID()}`, synthetic 
     intakeSnapshot: {
       id,
       name,
-      sourceMode: synthetic ? 'synthetic_fixture' : 'owner_supplied',
+      sourceMode: resolvedSourceMode,
       initialSourceRef: sourceRef,
       initialCorroborationRef: corroborationRef,
       initialIssueSourceGrade: issueSourceGrade,
@@ -554,7 +577,7 @@ function createCandidate(payload, { id = `candidate-${randomUUID()}`, synthetic 
     },
     createdAt,
     updatedAt: createdAt,
-    audit: [{ event: 'candidate_created', at: createdAt, revision: 1, sourceMode: synthetic ? 'synthetic_fixture' : 'owner_supplied' }]
+    audit: [{ event: 'candidate_created', at: createdAt, revision: 1, sourceMode: resolvedSourceMode }]
   };
   candidate.materialRevision = materialRevision(candidate);
   return candidate;
@@ -600,12 +623,13 @@ function seedHighScoreUnresolved(clock) {
 
 export function createInitialApplicationState({ clock } = {}) {
   const registry = validateAgentRegistry();
-  if (!registry.ok) throw new Error(`Invalid fixed agent registry: ${registry.errors.join(' | ')}`);
+  if (!registry.ok) throw new Error(`Invalid orchestra registry: ${registry.errors.join(' | ')}`);
   const createdAt = nowIso(clock);
   return {
     version: APPLICATION_STATE_VERSION,
     externalPublishingEnabled: EXTERNAL_PUBLISHING_ENABLED,
     fixedAgentCount: AGENT_REGISTRY.length,
+    specialistCount: SPECIALIST_AGENTS.length,
     nextCardNumber: 0,
     candidates: [seedReadyCandidate(clock), seedHighScoreUnresolved(clock)],
     schedules: [],
@@ -863,7 +887,9 @@ function verifyCandidate(candidate, payload, clock, state = null) {
     agentId: AGENT_IDS.VERIFIER,
     promptVersion: vManifest.promptHashes?.[AGENT_IDS.VERIFIER] ?? null,
     schemaVersion: vManifest.schemaHashes?.[AGENT_IDS.VERIFIER] ?? null,
-    truthClass: candidate.synthetic ? 'synthetic_fixture' : 'owner_supplied',
+    truthClass: candidate.synthetic
+      ? 'synthetic_fixture'
+      : (candidate.sourceMode === 'scout_discovered' ? 'scout_discovered' : 'owner_supplied'),
     verificationBasis: 'owner_supplied_evidence_no_network',
     observedAt,
     canonicalProduct: {
@@ -968,9 +994,9 @@ function createStrategies(candidate, clock) {
   const createdAt = nowIso(clock);
   const sManifest = buildVersionManifest();
   candidate.strategies = {
-    agentId: AGENT_IDS.STRATEGIST,
-    promptVersion: sManifest.promptHashes?.[AGENT_IDS.STRATEGIST] ?? null,
-    schemaVersion: sManifest.schemaHashes?.[AGENT_IDS.STRATEGIST] ?? null,
+    agentId: AGENT_IDS.WRITER,
+    promptVersion: sManifest.promptHashes?.[AGENT_IDS.WRITER] ?? null,
+    schemaVersion: sManifest.schemaHashes?.[AGENT_IDS.WRITER] ?? null,
     createdAt,
     evidenceObservedAt: candidate.evidencePacket.observedAt,
     evidenceClaimIds: ['claim-identity'],
@@ -1087,6 +1113,121 @@ function createDrafts(candidate, clock, payload = {}) {
     candidate.blockers = [];
   }
   bump(candidate, clock, 'drafts_created', { count: 4 });
+  return candidate;
+}
+
+function createCopyBundle(candidate, clock, payload = {}) {
+  assertEvidenceReady(candidate);
+  const identity = candidate.evidencePacket?.claimEvidence?.find((claim) => claim.claimId === 'claim-identity');
+  if (!identity) {
+    throw new ApplicationCommandError('Verifier identity evidence is missing.', {
+      code: 'verifier_authority_missing',
+      statusCode: 422
+    });
+  }
+  if ('tone' in (payload ?? {}) && payload.tone !== undefined && payload.tone !== '') {
+    const rawTone = String(payload.tone).trim();
+    if (![DRAFT_TONES.POLITE, DRAFT_TONES.PLAIN].includes(rawTone)) {
+      throw new ApplicationCommandError('tone must be polite or plain.', {
+        code: 'invalid_input',
+        statusCode: 422,
+        details: { field: 'tone', rule: 'oneOf', allowed: [DRAFT_TONES.POLITE, DRAFT_TONES.PLAIN] }
+      });
+    }
+    candidate.draftTone = rawTone;
+  }
+  const activeTone = candidate.draftTone === DRAFT_TONES.PLAIN ? DRAFT_TONES.PLAIN : DRAFT_TONES.POLITE;
+  candidate.draftTone = activeTone;
+  // Single unified Angle & Copy Writer invocation (replaces separate Strategist + Writer calls)
+  chargeEpochBudget(candidate, { chars: 2000 });
+
+  const createdAt = nowIso(clock);
+  const wManifest = buildVersionManifest();
+  const angles = buildKoreanStrategyAngles(candidate);
+  candidate.strategies = {
+    agentId: AGENT_IDS.WRITER,
+    promptVersion: wManifest.promptHashes?.[AGENT_IDS.WRITER] ?? null,
+    schemaVersion: wManifest.schemaHashes?.[AGENT_IDS.WRITER] ?? null,
+    createdAt,
+    evidenceObservedAt: candidate.evidencePacket.observedAt,
+    evidenceClaimIds: ['claim-identity'],
+    angles
+  };
+
+  const disclosure = draftDisclosure(candidate);
+  const offsetZeroPrefix = candidate.affiliate && disclosure ? `${disclosure}\n` : '';
+  const reservedCardCode = candidate.cardNumber != null ? formatCardNumber(candidate.cardNumber) : null;
+  const showcasePointer = candidate.affiliate && (candidate.destinationUrl || candidate.affiliateNetwork)
+    ? (activeTone === DRAFT_TONES.PLAIN
+        ? (reservedCardCode
+            ? ` 상세 검증 스펙과 한계 정리는 프로필 쇼케이스 ${reservedCardCode} 카드에 묶어 두었다.`
+            : ' 상세 검증 스펙과 한계 정리는 프로필 쇼케이스에 묶어 두었다.')
+        : (reservedCardCode
+            ? ` 상세 검증 스펙과 한계 정리는 프로필 쇼케이스 ${reservedCardCode} 카드에서 확인하세요.`
+            : ' 상세 검증 스펙과 한계 정리는 프로필 쇼케이스에서 확인하세요.'))
+    : '';
+
+  const issueDecision = evaluateIssueProductDecision({
+    issueSourceGrade: candidate.issueSourceGrade ?? 'none',
+    productRelationGrade: candidate.productRelationGrade ?? 'none',
+    matchState: candidate.exactMatchStatus,
+    personIdentifiedFromImageOnly: candidate.personIdentifiedFromImageOnly === true
+  });
+  const needsSubstituteNotice =
+    candidate.exactMatchStatus === 'substitute'
+    || candidate.affiliateMappingState === 'alternative'
+    || issueDecision.allowedWordingCeiling === 'alternative_only';
+  const substituteNotice = needsSubstituteNotice
+    ? (activeTone === DRAFT_TONES.PLAIN
+        ? (candidate.affiliate
+            ? ' 이 링크는 같은 제품이 아니라 비슷한 제품이다.'
+            : ' 원본과 같은 제품이 아니라 비슷한 대체품이다.')
+        : (candidate.affiliate
+            ? ' 이 링크는 같은 제품이 아니라 비슷한 제품입니다.'
+            : ' 원본과 같은 제품이 아니라 비슷한 대체품입니다.'))
+    : '';
+  const attributedReportNote = issueDecision.allowedWordingCeiling === 'attributed_report_only'
+    ? (activeTone === DRAFT_TONES.PLAIN
+        ? ' 공개 보도에 소개된 사양 범위만 참고한다.'
+        : ' 공개 보도에 소개된 사양 범위만 참고합니다.')
+    : '';
+  const identityCaveat = candidate.exactMatchStatus === 'likely'
+    ? (activeTone === DRAFT_TONES.PLAIN
+        ? ' 판매 페이지와 동일 제품인지는 아직 단정하지 않는다.'
+        : ' 판매 페이지와 동일 제품인지는 아직 단정하지 않습니다.')
+    : '';
+
+  const texts = buildKoreanDraftTexts(candidate, {
+    tone: activeTone,
+    offsetZeroPrefix,
+    attributedReportNote,
+    substituteNotice,
+    identityCaveat,
+    showcasePointer
+  });
+  candidate.drafts = angles.map((angle, index) => ({
+    id: `draft-${index + 1}`,
+    angleId: angle.id,
+    title: angle.title,
+    tone: activeTone,
+    text: texts[index],
+    claimIds: ['claim-identity'],
+    disclosure,
+    promptVersion: wManifest.promptHashes?.[AGENT_IDS.WRITER] ?? null,
+    schemaVersion: wManifest.schemaHashes?.[AGENT_IDS.WRITER] ?? null
+  }));
+  candidate.selectedDraftId = candidate.drafts[0].id;
+  candidate.guardian = null;
+  if (candidate.review?.decision === 'approved' && candidate.review?.stale !== true) {
+    candidate.review = { ...candidate.review, stale: true, staleReason: '전략·초안이 다시 생성되어 승인이 무효화되었습니다.' };
+    candidate.workflowState = 'stale';
+    candidate.blockers = ['전략·초안이 다시 생성되어 승인이 무효화되었습니다.'];
+  } else {
+    candidate.review = null;
+    candidate.workflowState = 'draft_ready';
+    candidate.blockers = [];
+  }
+  bump(candidate, clock, 'copy_bundle_created', { angleCount: 4, draftCount: 4 });
   return candidate;
 }
 
@@ -1923,7 +2064,8 @@ export function toTodayReadModel(state, { now } = {}) {
     version: state.version,
     serverUpdatedAt: state.updatedAt,
     externalPublishingEnabled: false,
-    fixedAgentCount: state.fixedAgentCount,
+    fixedAgentCount: AGENT_REGISTRY.length,
+    specialistCount: SPECIALIST_AGENTS.length,
     counters: {
       observed: state.candidates.length,
       recommended: candidates.length,
@@ -1962,6 +2104,12 @@ function recordCommand(state, request, response) {
     result: response.result ?? 'ok',
     ...(response.pipelineStatus ? { pipelineStatus: response.pipelineStatus } : {}),
     ...(Array.isArray(response.completedStages) ? { completedStages: [...response.completedStages] } : {}),
+    ...(Number.isInteger(response.acceptedCount) ? { acceptedCount: response.acceptedCount } : {}),
+    ...(Number.isInteger(response.rejectedCount) ? { rejectedCount: response.rejectedCount } : {}),
+    ...(Number.isInteger(response.suppressedDuplicateCount) ? { suppressedDuplicateCount: response.suppressedDuplicateCount } : {}),
+    ...(Array.isArray(response.acceptedCandidateIds) ? { acceptedCandidateIds: [...response.acceptedCandidateIds] } : {}),
+    ...(Array.isArray(response.rejectedItems) ? { rejectedItems: structuredClone(response.rejectedItems) } : {}),
+    ...(Array.isArray(response.suppressedDuplicates) ? { suppressedDuplicates: structuredClone(response.suppressedDuplicates) } : {}),
     recordedAt: state.updatedAt
   };
   state.commandOrder = [...state.commandOrder.filter((id) => id !== requestId), requestId].slice(-MAX_COMMAND_HISTORY);
@@ -1987,6 +2135,12 @@ export function applyCommandToState(state, request, clock, options = {}) {
         ...(Number.isInteger(prior.revision) ? { revision: prior.revision } : {}),
         ...(prior.pipelineStatus ? { pipelineStatus: prior.pipelineStatus } : {}),
         ...(Array.isArray(prior.completedStages) ? { completedStages: [...prior.completedStages] } : {}),
+        ...(Number.isInteger(prior.acceptedCount) ? { acceptedCount: prior.acceptedCount } : {}),
+        ...(Number.isInteger(prior.rejectedCount) ? { rejectedCount: prior.rejectedCount } : {}),
+        ...(Number.isInteger(prior.suppressedDuplicateCount) ? { suppressedDuplicateCount: prior.suppressedDuplicateCount } : {}),
+        ...(Array.isArray(prior.acceptedCandidateIds) ? { acceptedCandidateIds: [...prior.acceptedCandidateIds] } : {}),
+        ...(Array.isArray(prior.rejectedItems) ? { rejectedItems: structuredClone(prior.rejectedItems) } : {}),
+        ...(Array.isArray(prior.suppressedDuplicates) ? { suppressedDuplicates: structuredClone(prior.suppressedDuplicates) } : {}),
         idempotentReplay: true,
         today: toTodayReadModel(state)
       },
@@ -2058,6 +2212,200 @@ export function applyCommandToState(state, request, clock, options = {}) {
     };
     recordCommand(restored, request, response);
     return { state: restored, response, changed: true };
+  }
+
+  if (command === 'run_scout_intake') {
+    const rawItems = request.payload?.items;
+    if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 25) {
+      throw new ApplicationCommandError('run_scout_intake requires payload.items array with 1..25 items.', {
+        code: 'invalid_input',
+        statusCode: 422,
+        details: { field: 'items', rule: 'arrayLength', min: 1, max: 25 }
+      });
+    }
+    for (const rawItem of rawItems) {
+      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+        throw new ApplicationCommandError('Each Scout intake item must be an object.', {
+          code: 'invalid_input',
+          statusCode: 422,
+          details: { field: 'items' }
+        });
+      }
+      cleanString(rawItem.name, { required: true, max: 160, label: 'name' });
+    }
+
+    const scoutAt = nowIso(clock);
+    const sManifest = buildVersionManifest();
+    const workingCandidates = [...state.candidates];
+    const stagedAuditEvents = [];
+    const acceptedCandidateIds = [];
+    const rejectedItems = [];
+    const suppressedDuplicates = [];
+    const DUPLICATE_BLOCKER_PREFIX = '유사 후보 확인 필요:';
+
+    for (const rawItem of rawItems) {
+      const itemName = cleanString(rawItem.name, { required: true, max: 160, label: 'name' });
+      const cleanBrand = cleanString(rawItem.brand, { max: 120 });
+      const cleanModel = cleanString(rawItem.model, { max: 120 });
+      const cleanVariant = cleanString(rawItem.variant, { max: 160 });
+      const rawSourceRef = cleanString(rawItem.sourceRef, { max: 1200 });
+      const rawCorroborationRef = cleanString(rawItem.corroborationRef, { max: 1200 });
+      const extraRefs = Array.isArray(rawItem.sourceRefs)
+        ? rawItem.sourceRefs.map((v) => cleanString(v, { max: 1200 })).filter(Boolean)
+        : [];
+      const actualSourceRefs = [...new Set([rawSourceRef, rawCorroborationRef, ...extraRefs].filter(Boolean))];
+      const fenced = fenceUntrustedPayload(JSON.stringify(rawItem), { source: 'scout_batch_intake' });
+
+      const rawIdentityConf = (
+        rawItem.identityConfidence !== undefined
+        && rawItem.identityConfidence !== null
+        && rawItem.identityConfidence !== ''
+      )
+        ? Number(rawItem.identityConfidence)
+        : (cleanBrand && cleanModel && actualSourceRefs.length >= 2 ? 0.85 : 0);
+      const safeSignals = (rawItem.signals && typeof rawItem.signals === 'object' && !Array.isArray(rawItem.signals))
+        ? rawItem.signals
+        : {};
+      const safeFlags = (rawItem.flags && typeof rawItem.flags === 'object' && !Array.isArray(rawItem.flags))
+        ? rawItem.flags
+        : {};
+
+      const scoutEval = scoreSinbakCandidate({
+        id: `scout-eval-${randomUUID()}`,
+        name: itemName,
+        identityConfidence: Number.isFinite(rawIdentityConf) ? rawIdentityConf : 0,
+        sourceRefs: actualSourceRefs,
+        signals: safeSignals,
+        flags: safeFlags,
+        blockedCategory: Boolean(rawItem.blockedCategory)
+      });
+
+      const noSourceStop = actualSourceRefs.length === 0;
+      if (noSourceStop || scoutEval.status === 'reject') {
+        const gates = noSourceStop
+          ? ['출처 근거가 없습니다(no_source_evidence).', ...scoutEval.gates]
+          : scoutEval.gates;
+        rejectedItems.push({
+          name: itemName,
+          score: scoutEval.score,
+          status: 'reject',
+          gates
+        });
+        continue;
+      }
+
+      if (workingCandidates.length >= MAX_BACKUP_CANDIDATES) {
+        throw new ApplicationCommandError(
+          `최대 후보 보관 한도(${MAX_BACKUP_CANDIDATES}건)에 도달했습니다. 백업을 저장한 뒤 정리해 주세요.`,
+          {
+            code: 'candidate_capacity_exceeded',
+            statusCode: 422,
+            details: { maxCandidates: MAX_BACKUP_CANDIDATES }
+          }
+        );
+      }
+
+      // Allowlist safe discovery fields only — never pass untrusted budget/lock/commercial privilege flags
+      const allowlistedScoutPayload = {
+        name: itemName,
+        brand: cleanBrand,
+        model: cleanModel,
+        variant: cleanVariant,
+        sourceRef: rawSourceRef || actualSourceRefs[0] || '',
+        sourceOrigin: cleanString(rawItem.sourceOrigin, { max: 120 }),
+        corroborationRef: rawCorroborationRef || actualSourceRefs[1] || '',
+        corroborationOrigin: cleanString(rawItem.corroborationOrigin, { max: 120 }),
+        ownerDeclaredSubstitute: Boolean(rawItem.ownerDeclaredSubstitute),
+        whyNow: cleanString(rawItem.whyNow || `${itemName} 실용 시연·구매 질문 관찰 후보`, { required: true, max: 300, label: 'whyNow' }),
+        readerValue: cleanString(rawItem.readerValue || `${itemName} 설치·사용 적합 조건 비교`, { required: true, max: 300, label: 'readerValue' }),
+        lane: cleanString(rawItem.lane || 'practical-novel', { max: 80 }),
+        mediaRights: rawItem.mediaRights,
+        discoveryMediaState: rawItem.discoveryMediaState,
+        aiGeneratedDepictsRealPerson: Boolean(rawItem.aiGeneratedDepictsRealPerson),
+        syntheticDeceptiveBeforeAfter: Boolean(rawItem.syntheticDeceptiveBeforeAfter),
+        issueSourceGrade: rawItem.issueSourceGrade,
+        productRelationGrade: rawItem.productRelationGrade,
+        personIdentifiedFromImageOnly: Boolean(rawItem.personIdentifiedFromImageOnly),
+        seller: cleanString(rawItem.seller, { max: 160 }),
+        publishableMediaUrl: cleanString(rawItem.publishableMediaUrl, { max: 1200 }),
+        verifiedPros: rawItem.verifiedPros,
+        verifiedLimitation: rawItem.verifiedLimitation,
+        draftTone: rawItem.draftTone,
+        opportunityScore: scoutEval.score
+      };
+
+      const candidate = createCandidate(allowlistedScoutPayload, {
+        sourceMode: 'scout_discovered',
+        clock
+      });
+      chargeEpochBudget(candidate, { chars: fenced.fencedText.length });
+      candidate.scoutAssessment = {
+        agentId: AGENT_IDS.SCOUT,
+        promptVersion: sManifest.promptHashes?.[AGENT_IDS.SCOUT] ?? null,
+        schemaVersion: sManifest.schemaHashes?.[AGENT_IDS.SCOUT] ?? null,
+        score: scoutEval.score,
+        status: scoutEval.status,
+        gates: scoutEval.gates,
+        breakdown: scoutEval.breakdown,
+        passiveDataFenceNonce: fenced.nonce,
+        evaluatedAt: scoutAt
+      };
+
+      const assessment = assessCandidateDuplicate(candidate, workingCandidates, { checkedAt: scoutAt });
+      if (assessment.state === DUPLICATE_STATES.EXACT_SUPPRESSED) {
+        const matchedId = assessment.matchedCandidate?.candidateId ?? null;
+        suppressedDuplicates.push({
+          name: itemName,
+          attemptedCandidateId: candidate.id,
+          matchedCandidateId: matchedId,
+          duplicateAssessment: assessment
+        });
+        stagedAuditEvents.push({
+          event: 'candidate_exact_duplicate_suppressed',
+          attemptedCandidateId: candidate.id,
+          matchedCandidateId: matchedId,
+          at: scoutAt
+        });
+        continue;
+      }
+
+      candidate.duplicateAssessment = assessment;
+      if (assessment.state === DUPLICATE_STATES.POSSIBLE) {
+        const match = assessment.matchedCandidate;
+        const identity = [match?.brand, match?.model, match?.variant].filter(Boolean).join(' · ');
+        const dupBlocker = `${DUPLICATE_BLOCKER_PREFIX} ${match?.name ?? match?.candidateId ?? '기존 후보'}${identity ? ` (${identity})` : ''}`;
+        candidate.workflowState = 'duplicate_review';
+        candidate.blockers = [dupBlocker, ...candidate.blockers.filter((b) => !b.startsWith(DUPLICATE_BLOCKER_PREFIX))];
+      }
+      workingCandidates.unshift(candidate);
+      acceptedCandidateIds.push(candidate.id);
+    }
+
+    state.candidates = workingCandidates;
+    state.updatedAt = scoutAt;
+    state.audit.push(
+      ...stagedAuditEvents,
+      {
+        event: 'scout_intake_completed',
+        acceptedCount: acceptedCandidateIds.length,
+        rejectedCount: rejectedItems.length,
+        suppressedDuplicateCount: suppressedDuplicates.length,
+        at: scoutAt
+      }
+    );
+    state.audit = state.audit.slice(-200);
+    const response = {
+      result: 'scout_intake_completed',
+      acceptedCount: acceptedCandidateIds.length,
+      rejectedCount: rejectedItems.length,
+      suppressedDuplicateCount: suppressedDuplicates.length,
+      acceptedCandidateIds,
+      rejectedItems,
+      suppressedDuplicates,
+      today: toTodayReadModel(state)
+    };
+    recordCommand(state, request, response);
+    return { state, response, changed: true };
   }
 
   if (command === 'add_manual_candidate') {
@@ -2144,17 +2492,19 @@ export function applyCommandToState(state, request, clock, options = {}) {
           completedStages: ['verifier']
         };
       } else {
-        createStrategies(candidate, clock);
-        createDrafts(candidate, clock, requestedTone ? { tone: requestedTone } : {});
+        createCopyBundle(candidate, clock, requestedTone ? { tone: requestedTone } : {});
         runGuardian(candidate, clock, state);
         const readyForHuman = candidate.guardian?.decision === 'pass';
         customResultLabel = readyForHuman ? 'prepared_for_approval' : 'prepare_stopped_guardian_attention';
         extraResponseFields = {
           pipelineStatus: readyForHuman ? 'ready_for_human_approval' : 'stopped_guardian_attention',
-          completedStages: ['verifier', 'strategist', 'writer', 'guardian']
+          completedStages: ['verifier', 'writer', 'guardian']
         };
       }
     }
+  } else if (command === 'request_copy_bundle') {
+    createCopyBundle(candidate, clock, request.payload);
+    invalidateActiveSchedulesForCandidate(state, candidate.id, 'copy_bundle_regenerated_after_schedule', atNow);
   } else if (command === 'request_strategies') {
     createStrategies(candidate, clock);
     invalidateActiveSchedulesForCandidate(state, candidate.id, 'strategies_regenerated_after_schedule', atNow);
@@ -2564,6 +2914,12 @@ export class AtomicJsonApplicationStore {
       ...(prior.duplicateAssessment ? { duplicateAssessment: prior.duplicateAssessment } : {}),
       ...(prior.pipelineStatus ? { pipelineStatus: prior.pipelineStatus } : {}),
       ...(Array.isArray(prior.completedStages) ? { completedStages: [...prior.completedStages] } : {}),
+      ...(Number.isInteger(prior.acceptedCount) ? { acceptedCount: prior.acceptedCount } : {}),
+      ...(Number.isInteger(prior.rejectedCount) ? { rejectedCount: prior.rejectedCount } : {}),
+      ...(Number.isInteger(prior.suppressedDuplicateCount) ? { suppressedDuplicateCount: prior.suppressedDuplicateCount } : {}),
+      ...(Array.isArray(prior.acceptedCandidateIds) ? { acceptedCandidateIds: [...prior.acceptedCandidateIds] } : {}),
+      ...(Array.isArray(prior.rejectedItems) ? { rejectedItems: structuredClone(prior.rejectedItems) } : {}),
+      ...(Array.isArray(prior.suppressedDuplicates) ? { suppressedDuplicates: structuredClone(prior.suppressedDuplicates) } : {}),
       idempotentReplay: true,
       today: await this.readToday()
     };

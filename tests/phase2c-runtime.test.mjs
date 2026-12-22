@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AGENT_IDS, AGENT_REGISTRY } from '../packages/orchestra/src/agent-registry.mjs';
+import { AGENT_IDS, AGENT_REGISTRY, SPECIALIST_AGENTS } from '../packages/orchestra/src/agent-registry.mjs';
 import { createReplayModelRuntime } from '../packages/orchestra/src/model-runtime.mjs';
 import { createSinbakReplayHandlers } from '../packages/orchestra/src/replay-fixtures.mjs';
 import { executeWithModelRuntime } from '../packages/orchestra/src/executor.mjs';
 import { createToolBroker } from '../packages/orchestra/src/tool-broker.mjs';
 import { mergeRuntimeConfig, validateRuntimeConfig } from '../packages/orchestra/src/runtime-config.mjs';
 
-test('runtime budgets cover exactly the fixed six agents', () => {
+test('runtime model budgets cover exclusively boundary-justified specialist agents', () => {
   const config = mergeRuntimeConfig();
   const result = validateRuntimeConfig(config);
   assert.equal(result.ok, true, result.errors.join('\n'));
-  assert.deepEqual(Object.keys(config.agents), AGENT_REGISTRY.map((agent) => agent.id));
+  assert.deepEqual(Object.keys(config.agents), SPECIALIST_AGENTS.map((agent) => agent.id));
 });
 
-test('provider-neutral replay runtime completes the six-agent flow', async () => {
+test('provider-neutral replay runtime completes the 4-specialist boundary flow with 0 controller model calls', async () => {
   const runtime = createReplayModelRuntime({ replays: createSinbakReplayHandlers() });
   const result = await executeWithModelRuntime({
     runtime,
@@ -22,8 +22,8 @@ test('provider-neutral replay runtime completes the six-agent flow', async () =>
     runId: 'run-test-provider-runtime'
   });
   assert.equal(result.run.status, 'completed_local_only');
-  assert.equal(result.modelReceipts.length, 6);
-  assert.deepEqual(result.modelReceipts.map((item) => item.agentId), AGENT_REGISTRY.map((agent) => agent.id));
+  assert.equal(result.modelReceipts.length, SPECIALIST_AGENTS.length);
+  assert.deepEqual(result.modelReceipts.map((item) => item.agentId), SPECIALIST_AGENTS.map((agent) => agent.id));
   assert.ok(result.modelReceipts.every((item) => item.provider === 'replay' && item.status === 'success'));
   assert.equal(result.run.artifacts.queue_record.publishingEnabled, false);
 });
