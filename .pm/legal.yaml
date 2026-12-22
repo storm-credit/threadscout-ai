@@ -1,0 +1,34 @@
+markets:
+  - id: KR
+    name: 대한민국
+    status: launch
+    order: 1
+obligations:
+  - id: L-FTC-OFFSET0
+    market: KR
+    law: 표시·광고의 공정화에 관한 법률 및 공정거래위원회 추천·보증 등에 관한 표시·광고 심사지침
+    duty: 직접 제휴 링크, 유상 쇼케이스(#NNN) 지시 본문, 쇼케이스 카드 및 Open Graph 설명의 유니코드 오프셋 0에 법정 경제적 이해관계 문구를 표기하고, 미고지 발행 후 참조 카드는 비영리(none)로 영구 잠근다.
+    basis: official
+    status: open
+    reqs: [REQ-06, REQ-07]
+  - id: L-COPYRIGHT-MEDIA
+    market: KR
+    law: 저작권법 및 제3자 이미지·상표권 이용 기준
+    duty: 내부 발견용 미디어 참조와 최종 게시 권리를 분리하고, 직접 촬영(owned) 또는 명시적 상업 라이선스(licensed) 자산만 Slide-1 커버 합성 및 OG 이미지 승격에 허용하며 무단 다운로드·재업로드를 금지한다.
+    basis: desk
+    status: open
+    reqs: [REQ-03, REQ-08]
+  - id: L-PUBLIC-FIGURE
+    market: KR
+    law: 정보통신망법 명예훼손·사생활 보호 및 퍼블릭 피겨 초상·성명권 기준
+    duty: G0~G4 출처 신뢰도와 R0~R5 제품 연관성 2축을 독립 판정해 사생활 루머(G4/R5), 건강·외모 추측, 사진 기반 인물 추정, 근거 없는 추천 암시 및 실존 인물 AI 합성 이미지를 차단한다.
+    basis: desk
+    status: open
+    reqs: [REQ-03]
+  - id: L-PLATFORM-TOS
+    market: KR
+    law: Meta Threads 이용약관 및 쿠팡 파트너스·네이버 쇼핑커넥트 운영정책
+    duty: 스레드 게시를 단일 루트 포스트(자동 댓글·연속 답글·DM 봇 금지)로 제한하고, 비공식 헤드리스 브라우저(CUA) 및 HTML 스크래핑을 전면 금지하며 쿠팡 API 활성화 시 시간당 10회 상한을 지킨다.
+    basis: desk
+    status: open
+    reqs: [REQ-02, REQ-06, REQ-09]

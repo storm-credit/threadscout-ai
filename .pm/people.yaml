@@ -1,0 +1,22 @@
+roles:
+  - id: RL-PRODUCT
+    name: 제품 범위 · 제휴 고지 · 최종 게시 승인
+    skills: [제품 기획, 제휴 운영, 한국어 카피 검수, 출시 승인]
+  - id: RL-ENG
+    name: 아키텍처 · 에이전트 하네스 · SQLite · 보안 시공
+    skills: [아키텍처, Node.js, SQLite, 보안, 정적 사이트 내보내기]
+  - id: RL-QA
+    name: 결정론적 하네스 · 브라우저 인체공학 · 회귀 검증
+    skills: [계약 검증, 모바일 QA, 보안 음수 시험, 마이그레이션 검증]
+people:
+  - id: P-OWNER
+    name: 오너
+    type: human
+    capacity: 1
+    status: available
+    skills: [제품 기획, 제휴 운영, 한국어 카피 검수, 출시 승인, 아키텍처, Node.js, SQLite, 보안, 모바일 QA]
+  - id: P-AI
+    name: AI 코딩 에이전트
+    type: ai
+    status: available
+    skills: [아키텍처, Node.js, SQLite, 보안, 정적 사이트 내보내기, 계약 검증, 모바일 QA, 보안 음수 시험, 마이그레이션 검증]

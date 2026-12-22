@@ -1,0 +1,15 @@
+type: new
+methodology: hybrid
+governance: internal
+team_size: 1
+duration_months: 4
+personal_data: false
+data_tier: internal
+value_mode: commercial
+obsidian_hubs: true
+engine:
+  pm_core_version: 0.1.0
+  schema_version: 1
+  rules_sha256: facd7bd4bec899ffe6b8d1692f206417dfeccd12246bbc20e6cf02ff3a8eb69b
+  engine_sha256: 360dee8152488eedddff434ba427ee1aef9f3352366077737f5e89cce67ff6bd
+  inputs_sha256: 7ec60041822f46eb5fdc128a8ac4c3b90effbf8408b1dd0e553b08ac88f24595

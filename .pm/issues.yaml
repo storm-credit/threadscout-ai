@@ -1,0 +1,7 @@
+- id: ISS-01
+  title: Windows 고부하 환경에서 레거시 JSON 파일 잠금 시험(persistence-lock.test.mjs) 간헐 지연 관찰 이력
+  status: closed
+  owner: AI 코딩 에이전트
+  resolution: 'PR #21(58a4840)에서 잠금 타임아웃 예산과 셋업을 분리하고 기본 저장소를 SQLite WAL(BEGIN IMMEDIATE)로 전환해 해소 완료.'
+  reqs: [REQ-05, REQ-11]
+  created_at: '2026-11-27'

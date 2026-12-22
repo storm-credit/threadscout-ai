@@ -1,0 +1,194 @@
+appetite: 4개월 내 무과금(0원) 로컬 스튜디오·정적 공개 쇼케이스(#NNN) 상업 퍼널 완결 및 DBA·SRE 프로덕션 바닥선 검증 (실계정 외부 API 자동 발행은 계정 심사 완료 후 별도 게이트로 분리)
+rabbit_holes:
+  - Meta Threads 비공식 DM 자동 발송이나 reply_to_id 연속 자동 답글 봇을 만들지 않는다 (공식 DM API 부재 및 CLAUDE.md §5 위반).
+  - 네이버·쿠팡 비공식 헤드리스 브라우저(CUA/Playwright)나 HTTP HTML/리다이렉트 스크래핑을 시도하지 않는다 (실명 계정 정지 위험 및 CLAUDE.md §12 위반).
+  - 단일 계정 전환 실측 전에 멀티테넌트 SaaS 결제·조직 권한 관리(Option C)를 미리 구축하지 않는다.
+  - 고정 6에이전트 외에 가격·한국어 문체·독자 페르소나용 7번째 에이전트를 추가하지 않는다 (결정론적 서비스와 Guardian 16규칙으로 처리).
+sources:
+  - id: SRC-NLM-WATCH
+    title: ThreadScout Watch Lab (Meta Threads Graph API · 외부 에이전트 한계 교차검증)
+    kind: public_doc
+    external_tool: notebooklm
+    ref: https://notebooklm.google.com/notebook/c1a08bb9-d265-4f8f-b896-03a583748cdb
+    updated_at: '2026-11-27'
+    status: active
+  - id: SRC-NLM-AFFILIATE
+    title: 공정위 추천·보증 심사지침 및 쿠팡 파트너스·네이버 쇼핑커넥트 상업 퍼널 코퍼스
+    kind: public_doc
+    external_tool: notebooklm
+    ref: https://notebooklm.google.com/notebook/e11217e3-f43b-4e9e-b7b1-0125c2dd9441
+    updated_at: '2026-11-27'
+    status: active
+  - id: SRC-NLM-KOREAN
+    title: 공용 한국어 윤문·번역체·AI문체 실증 코퍼스 및 novel-writing-skills 정본
+    kind: public_doc
+    external_tool: notebooklm
+    ref: https://notebooklm.google.com/notebook/2e5c5c7a-5d89-417a-95ec-ad3a66c7a345
+    updated_at: '2026-12-07'
+    status: active
+  - id: SRC-REPO-CANON
+    title: ThreadScout AI Master Specification v1.1 및 프로젝트 헌법
+    kind: repo_code
+    external_tool: local
+    ref: docs/spec/MASTER_SPEC.md
+    updated_at: '2026-12-13'
+    status: active
+blindspots:
+  - axis: stakeholders
+    risk_lens: viability
+    status: clear
+    finding: 1인 오너가 유일한 최종 게시·수익화 승인권자이며, 스레드 독자(공개 /showcase 조회자)와 제휴 플랫폼(쿠팡·네이버)·Meta 플랫폼 정책이 외부 이해관계자다.
+    refs: [REQ-05, REQ-07]
+  - axis: value_and_cost
+    risk_lens: value
+    status: clear
+    finding: 쿠팡 단일 저마진(1~3%)과 스레드 피드 24~48시간 휘발 문제를 네이버 쇼핑커넥트 병행 및 검색 가능한 정적 /showcase(#NNN) 퍼널로 보완했고, 후보당 모델 비용은 150원 하드캡으로 묶었다.
+    refs: [REQ-06, REQ-07, REQ-11, R-03]
+  - axis: non_goals
+    risk_lens: value
+    status: clear
+    finding: 자동 댓글·좋아요·팔로우·DM, 비공식 스크래핑, 사생활 루머, 얼굴 인식, 제3자 이미지 무단 재업로드, 조기 멀티테넌트 과금을 헌법과 스펙에서 명시 배제했다.
+    refs: [REQ-02, REQ-03, REQ-09]
+  - axis: data_and_privacy
+    risk_lens: viability
+    status: clear
+    finding: 고객 회원가입 DB가 없는 data_tier internal 구조이고 공개 쇼케이스는 닫힌 9필드만 투영하며, Slice N(T07)에서 SQLite lifecycle_budgets 화폐 컬럼을 INTEGER 마이크로원(cost_micro_krw, max_cost_micro_krw + currency_code) 및 busy_timeout=5000으로 전환·검증 완료했다.
+    refs: [GAP-01, REQ-11, R-01]
+  - axis: legal_and_compliance
+    risk_lens: viability
+    status: clear
+    finding: 오프셋 0 대가성 고지(AT-45), 미고지 발행 후 비영리 영구 잠금(BS-60), 미발급 원본 쇼핑몰 URL 차단, 권리 검증 미디어만 합성 허용을 코드와 DB 트리거로 강제했다.
+    refs: [REQ-03, REQ-06, REQ-08]
+  - axis: integration_and_live
+    risk_lens: feasibility
+    status: clear
+    finding: 모든 외부 네트워크 어댑터(Meta Threads, 쿠팡 API, 실시간 LLM)는 기본 비활성(ready=false)이며, 수동 발급 제휴 링크와 정적 /showcase .zip 내보내기로 외부 API 승인 전에도 즉시 운영할 수 있다.
+    refs: [REQ-07, REQ-09, R-04]
+  - axis: security_and_secrets
+    risk_lens: viability
+    status: clear
+    finding: 운영자 상수시간 HMAC 세션/토큰 검증, W3C Fetch Metadata CSRF·DNS 리바인딩 방어, 비신뢰 입력 128비트 CSPRNG 펜스, 자식 프로세스 SCRUB_ENV, 닫힌 정적 파일 허용목록이 적용되어 있다.
+    refs: [REQ-10]
+  - axis: people_and_capacity
+    risk_lens: feasibility
+    status: clear
+    finding: 하루 45분 이내 1인 모바일·데스크톱 운영 리듬에 맞춰 후보 상한 5개, 오늘 추천 없음 정상 결과 인정, 원클릭 검수 준비(prepare_for_approval)로 사람 검토 병목을 줄였다.
+    refs: [REQ-01, REQ-02]
+  - axis: evaluation_and_stop
+    risk_lens: usability
+    status: clear
+    finding: AT-01~48 수용시험, Spike 0 골든 픽스처(F01~F28), novel-writing-skills 16규칙 한국어 검수, Floor Guard 및 maos-critic 독립 검토를 병합 관문으로 운영한다.
+    refs: [REQ-04, REQ-05]
+  - axis: rollback_and_recovery
+    risk_lens: feasibility
+    status: clear
+    finding: THREADSCOUT_GLOBAL_KILL_SWITCH, SHA-256 체크섬 백업/복원(safetyLedger 보존), 무-I/O 생존(/healthz) vs 저장소 점검 준비(/readyz) 프로브 분리 및 x-trace-id 비밀값 마스킹 JSON 로거(Slice N T08)가 모두 검증 완료되었다.
+    refs: [GAP-02, REQ-12, R-02]
+reverse_questions:
+  - id: RQ-01
+    ask_to: user
+    question: PM 모듈(pm-core v0.8) 온보딩 직후 이어서 진행할 후속 슬라이스(4안 비교)를 어느 트랙으로 진행할까요?
+    why: DESIGN_FREEZE.md 하에서 런타임 변경 범위와 우선순위를 오너가 명시 승인해야 한다.
+    blocking: true
+    status: answered
+    answer: PM 온보딩 완료 및 분리 커밋 직후 Slice N(DBA 화폐 INTEGER 마이그레이션·busy_timeout + SRE /healthz·/readyz 분리·마스킹 trace_id 로그 하드닝, 0원)을 바로 진행한다.
+    reqs: [REQ-11, REQ-12]
+  - id: RQ-02
+    ask_to: user
+    question: .pm/profile.yaml의 방법론과 거버넌스 수준을 어떻게 설정할까요?
+    why: 게이트(G0~G4) 활성 여부와 RTM(A11)·상세설계(A21)·시험계획(A30) 자동 추적 범위를 결정한다.
+    blocking: true
+    status: answered
+    answer: hybrid + internal (규모 M, G0~G4 게이트, A10/A11/A12/A20/A21/K03/K04/K07/A30/A40 추적 및 obsidian_hubs 활성화)로 설정한다.
+    reqs: [REQ-01, REQ-05]
+  - id: RQ-03
+    ask_to: user
+    question: 데이터 민감도 등급(data_tier)과 프로젝트 기간 기준을 어떻게 둘까요?
+    why: 고객 PII 보유 여부에 따라 개인정보 영향평가(K05) 의무와 원장 분리 검증 기준이 달라진다.
+    blocking: true
+    status: answered
+    answer: 고객 회원가입 PII를 수집하지 않는 단일 운영자 구조이므로 data_tier internal(personal_data false), value_mode commercial, duration_months 4로 설정한다.
+    reqs: [REQ-10, REQ-11]
+  - id: RQ-04
+    ask_to: user
+    question: Git 브랜치 및 커밋·원격 푸시 범위를 어떻게 관리할까요?
+    why: CLAUDE.md §19 태스크 브랜치 원칙과 PM 온보딩 0바이트 런타임 무변경 증명을 동시에 만족해야 한다.
+    blocking: true
+    status: answered
+    answer: 전용 브랜치(feat/pm-onboarding-and-next)에서 PM 온보딩 커밋과 Slice N 커밋을 분리해 로컬 검증하고 원격 push 및 PR 생성 전 오너에게 확인받는다.
+    reqs: [REQ-11, REQ-12]
+brainstorms:
+  - id: BS-01
+    topic: 스레드 신박템 상업화 퍼널 및 제휴 아키텍처 선택
+    need_ref: N-YIELD
+    decision_ref: D-01
+    status: selected
+    selected: OPT-B
+    criteria:
+      - 스레드 24~48시간 피드 휘발 및 공식 DM API 부재 대응력
+      - 공정위 오프셋 0 대가성 고지 및 CLAUDE.md §5 단일 포스트 헌법 준수
+      - 유료 API 전환 시 후보당 비용 대비 제휴 수수료 단위경제성
+      - 초기 구축 복잡도 및 계정 정지 위험(스크래핑 0건)
+    options:
+      - id: OPT-A
+        title: 스레드 단일 본문 + 쿠팡 파트너스 단독 링크
+        summary: 별도 웹 표면 없이 스레드 본문에 쿠팡 링크만 직접 게시한다.
+        pros: 구현이 가장 단순하다.
+        cons: 쿠팡 수수료(1~3%)가 낮고 피드가 빨리 휘발되어 검색 유입과 단위경제성이 취약하다.
+        risk_or_cost: 유료 LLM 활성화 시 역마진 위험이 높다.
+      - id: OPT-B
+        title: 공개 검증 쇼케이스(#NNN) + 스레드 단일 포스트 + 쿠팡·네이버 이중 제휴
+        summary: 닫힌 9필드 읽기 전용 /showcase(:cardNumber)와 정적 .zip 내보내기를 두고 쿠팡 파트너스·네이버 쇼핑커넥트 수동/공식 링크를 병행한다.
+        pros: 댓글 봇 없이도 검색·공유 가능한 영구 카탈로그를 확보하고 고마진(5~20%+) 네이버 제휴를 비스크래핑으로 수용한다.
+        cons: 카드 만료(7일/12시간)와 오프셋 0 간접 고지(BS-60) 동기화 검증이 필요하다.
+        risk_or_cost: 정적 호스팅 비용 0원, Guardian과 DB 트리거로 고지 누락 차단 완료.
+      - id: OPT-C
+        title: 멀티테넌트 크리에이터 코파일럿 Micro-SaaS
+        summary: 초기부터 다중 계정 가입·구독 과금·Meta Tech Provider 심사를 구축한다.
+        pros: 구독형 MRR 상한이 높다.
+        cons: 단일 계정 전환율이 입증되기 전에 인증·정산·앱 리뷰 병목에 묶인다.
+        risk_or_cost: 개발 공수 과다 및 조기 매몰비용 위험.
+      - id: OPT-D
+        title: 브랜드 시딩 B2B 캠페인 대행 스튜디오
+        summary: 스마트스토어·D2C 브랜드로부터 건당 협찬비를 받고 콘텐츠를 제작한다.
+        pros: 건당 단가가 높다.
+        cons: 아웃바운드 영업이 병목이 되고 광고주 실증 책임 분쟁 위험이 커진다.
+        risk_or_cost: 1인 오퍼레이터 일일 45분 운영 한도 초과.
+    reqs: [REQ-06, REQ-07]
+  - id: BS-02
+    topic: pm-core v0.8 온보딩 직후 후속 엔지니어링 슬라이스 선택
+    need_ref: N-TRIAGE
+    decision_ref: D-05
+    status: selected
+    selected: OPT-1
+    criteria:
+      - pm-core v0.8 정적·준비도 검사가 실제로 포착한 프로덕션 결함 해소율
+      - 외부 과금·계정 정지 위험 없이 로컬에서 완결 가능한 행동 증빙(behaviour-bearing proof)
+      - 기존 SQLite/JSON 이중 저장소 및 /api/health 하위 호환성 보존
+      - 1인 오퍼레이터 배포·장애 복구 안정성 기여도
+    options:
+      - id: OPT-1
+        title: Slice N — DBA 화폐 INTEGER 무중단 마이그레이션·busy_timeout + SRE /healthz·/readyz 분리·마스킹 trace_id 로깅
+        summary: 'lifecycle_budgets 화폐 컬럼을 정수 최소단위(마이크로원 INTEGER + currency_code)로 확장·이관하고 SQLite busy_timeout=5000, 무-I/O /healthz vs DB /readyz 분리, trace_id 마스킹 구조화 로그를 구현한다.'
+        pros: pm-core v0.8이 검출한 DBA·SRE 프로덕션 결함 6건을 비용 0원으로 즉시 완결하고 마이그레이션 롤백 시험까지 확보한다.
+        cons: 기존 REAL 컬럼 DB와의 하위 호환 자동 마이그레이션 및 롤백 시험 설계가 필요하다.
+        risk_or_cost: 외부 비용 0원, 2근무일 내 완결 가능.
+      - id: OPT-2
+        title: Slice N-Ops — 수동 제휴 일괄 인테이크 및 정적 /showcase 외부 호스팅 리허설 도구
+        summary: 런타임 DB/서버는 동결하고 일괄 후보 입력과 정적 호스팅 배포 리허설 스크립트를 추가한다.
+        pros: 수동 콘텐츠 입력 속도를 높인다.
+        cons: 이미 발견된 SQLite 화폐 REAL 타입과 프로브 미분리 결함이 기술 부채로 남는다.
+        risk_or_cost: 외부 비용 0원, T09 단계에서 순차 수행 가능.
+      - id: OPT-3
+        title: Slice N-LLM — AT-48 150원 하드캡 하위 선택형 실시간 LLM 프로바이더 어댑터
+        summary: 기본 비활성(ready=false) 실시간 모델 호출 어댑터와 OWASP LLM 2025 라이브 평가 하네스를 구현한다.
+        pros: 자유도 높은 초안 변주를 실험할 수 있다.
+        cons: 실호출 검증 시 API 과금이 발생하고 결정론적 16규칙 카피 엔진의 실전 전환율을 먼저 측정하기 어렵다.
+        risk_or_cost: API 키 및 종량 과금 발생(interrupt_before 대상).
+      - id: OPT-4
+        title: PM 온보딩 단독 완결 후 런타임 동결 대기
+        summary: .pm/과 docs/pm/만 커밋하고 코드 수정 없이 게이트 검토만 수행한다.
+        pros: 변경 위험이 전혀 없다.
+        cons: 오너가 요청한 '적용 후 진행'을 충족하지 못하고 검출된 DBA·SRE 갭이 미해결로 남는다.
+        risk_or_cost: 비용 0원이나 프로덕션 준비도 개선 없음.
+    reqs: [REQ-11, REQ-12]

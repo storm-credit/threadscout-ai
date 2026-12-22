@@ -9,6 +9,8 @@ export const RESET_CONFIRM_PHRASE = '예시초기화';
 export const MAX_BACKUP_CANDIDATES = 1000;
 export const DEFAULT_MAX_EPOCH_INVOCATIONS = 16;
 export const DEFAULT_MAX_EPOCH_COST_KRW = 150;
+export const MICRO_KRW_PER_KRW = 1_000_000;
+export const DEFAULT_MAX_EPOCH_COST_MICRO_KRW = DEFAULT_MAX_EPOCH_COST_KRW * MICRO_KRW_PER_KRW;
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const SAFE_ID_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
@@ -59,6 +61,70 @@ const IRREVERSIBLE_HASH_SCHEDULE_STATUSES = new Set([
   'invalidated',
   'expired'
 ]);
+function validateBudgetRecordFailClosed(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) {
+    return { ok: false };
+  }
+  const inv = b.invocations ?? 0;
+  const chars = b.totalChars ?? 0;
+  const maxInv = b.maxInvocations ?? DEFAULT_MAX_EPOCH_INVOCATIONS;
+  const hasCostKrw = b.costKrw !== undefined;
+  const hasCostMicro = b.costMicroKrw !== undefined;
+  const hasMaxCostKrw = b.maxCostKrw !== undefined;
+  const hasMaxCostMicro = b.maxCostMicroKrw !== undefined;
+  const currencyOk = b.currencyCode === undefined || b.currencyCode === 'KRW';
+
+  if (
+    !currencyOk
+    || !Number.isInteger(inv) || inv < 0
+    || !Number.isFinite(chars) || chars < 0
+    || !Number.isInteger(maxInv) || maxInv < 1 || maxInv > DEFAULT_MAX_EPOCH_INVOCATIONS
+    || (hasCostKrw && (!Number.isFinite(b.costKrw) || b.costKrw < 0))
+    || (hasCostMicro && (!Number.isInteger(b.costMicroKrw) || b.costMicroKrw < 0))
+    || (hasMaxCostKrw && (!Number.isFinite(b.maxCostKrw) || b.maxCostKrw <= 0 || b.maxCostKrw > DEFAULT_MAX_EPOCH_COST_KRW))
+    || (hasMaxCostMicro && (!Number.isInteger(b.maxCostMicroKrw) || b.maxCostMicroKrw <= 0 || b.maxCostMicroKrw > DEFAULT_MAX_EPOCH_COST_MICRO_KRW))
+  ) {
+    return { ok: false };
+  }
+
+  // Prevent `{ costKrw: 135, costMicroKrw: 0 }` cross-field budget laundering (`BF-01`, `<= 1 micro-KRW` rounding tolerance)
+  if (hasCostKrw && hasCostMicro && Math.abs(b.costMicroKrw - Math.round(b.costKrw * MICRO_KRW_PER_KRW)) > 1) {
+    return { ok: false };
+  }
+  if (hasMaxCostKrw && hasMaxCostMicro && Math.abs(b.maxCostMicroKrw - Math.round(b.maxCostKrw * MICRO_KRW_PER_KRW)) > 1) {
+    return { ok: false };
+  }
+
+  const costMicroKrw = hasCostMicro && hasCostKrw
+    ? Math.max(b.costMicroKrw, Math.round(b.costKrw * MICRO_KRW_PER_KRW))
+    : hasCostMicro
+      ? b.costMicroKrw
+      : hasCostKrw
+        ? Math.round(b.costKrw * MICRO_KRW_PER_KRW)
+        : 0;
+  const maxCostMicroKrw = hasMaxCostMicro && hasMaxCostKrw
+    ? Math.min(b.maxCostMicroKrw, Math.round(b.maxCostKrw * MICRO_KRW_PER_KRW))
+    : hasMaxCostMicro
+      ? b.maxCostMicroKrw
+      : hasMaxCostKrw
+        ? Math.round(b.maxCostKrw * MICRO_KRW_PER_KRW)
+        : DEFAULT_MAX_EPOCH_COST_MICRO_KRW;
+
+  return {
+    ok: true,
+    normalized: {
+      currencyCode: 'KRW',
+      invocations: inv,
+      totalChars: Math.round(chars),
+      costMicroKrw,
+      maxCostMicroKrw,
+      costKrw: costMicroKrw / MICRO_KRW_PER_KRW,
+      maxInvocations: maxInv,
+      maxCostKrw: maxCostMicroKrw / MICRO_KRW_PER_KRW
+    }
+  };
+}
+
 const VALID_SUPPRESSION_AXES = new Set(['product', 'brand', 'category', 'source']);
 
 function isIrreversibleSchedule(sched) {
@@ -302,19 +368,37 @@ export function buildUpdatedSafetyLedger(
     const priorB = lifecycleBudgets[key];
     const inv = Number(b.invocations ?? 0);
     const chars = Number(b.totalChars ?? 0);
-    const cost = Number(b.costKrw ?? 0);
+    const microFromInt = Number.isInteger(b.costMicroKrw) && b.costMicroKrw >= 0 ? b.costMicroKrw : 0;
+    const microFromKrw = Number.isFinite(Number(b.costKrw)) && Number(b.costKrw) >= 0
+      ? Math.round(Number(b.costKrw) * MICRO_KRW_PER_KRW)
+      : 0;
+    const incomingMicro = Math.max(microFromInt, microFromKrw);
+    const maxCandidates = [
+      Number.isInteger(b.maxCostMicroKrw) && b.maxCostMicroKrw > 0 ? b.maxCostMicroKrw : null,
+      Number.isFinite(Number(b.maxCostKrw)) && Number(b.maxCostKrw) > 0
+        ? Math.round(Number(b.maxCostKrw) * MICRO_KRW_PER_KRW)
+        : null
+    ].filter((v) => v !== null);
+    const incomingMaxMicro = maxCandidates.length > 0
+      ? Math.min(...maxCandidates)
+      : DEFAULT_MAX_EPOCH_COST_MICRO_KRW;
+    const mergedMicro = Math.max(priorB?.costMicroKrw ?? 0, incomingMicro);
+    const mergedMaxMicro = Math.min(
+      priorB?.maxCostMicroKrw ?? DEFAULT_MAX_EPOCH_COST_MICRO_KRW,
+      Math.max(1, incomingMaxMicro)
+    );
     lifecycleBudgets[key] = {
-      invocations: Math.max(priorB?.invocations ?? 0, Number.isFinite(inv) && inv >= 0 ? inv : 0),
-      totalChars: Math.max(priorB?.totalChars ?? 0, Number.isFinite(chars) && chars >= 0 ? chars : 0),
-      costKrw: Math.max(priorB?.costKrw ?? 0, Number.isFinite(cost) && cost >= 0 ? cost : 0),
+      currencyCode: 'KRW',
+      invocations: Math.max(priorB?.invocations ?? 0, Number.isFinite(inv) && inv >= 0 ? Math.round(inv) : 0),
+      totalChars: Math.max(priorB?.totalChars ?? 0, Number.isFinite(chars) && chars >= 0 ? Math.round(chars) : 0),
+      costMicroKrw: mergedMicro,
+      maxCostMicroKrw: mergedMaxMicro,
+      costKrw: mergedMicro / MICRO_KRW_PER_KRW,
       maxInvocations: Math.min(
         priorB?.maxInvocations ?? DEFAULT_MAX_EPOCH_INVOCATIONS,
         Math.max(1, Number(b.maxInvocations) || DEFAULT_MAX_EPOCH_INVOCATIONS)
       ),
-      maxCostKrw: Math.min(
-        priorB?.maxCostKrw ?? DEFAULT_MAX_EPOCH_COST_KRW,
-        Math.max(1, Number(b.maxCostKrw) || DEFAULT_MAX_EPOCH_COST_KRW)
-      )
+      maxCostKrw: mergedMaxMicro / MICRO_KRW_PER_KRW
     };
   };
   for (const sourceBudgets of [stateLedger?.lifecycleBudgets, prev.lifecycleBudgets]) {
@@ -571,21 +655,8 @@ function validateSafetyLedgerFailClosed(rawLedger) {
       return { ok: false, message: '백업 safetyLedger.lifecycleBudgets 형식이 유효하지 않습니다.' };
     }
     for (const [, b] of Object.entries(rawLedger.lifecycleBudgets)) {
-      if (!b || typeof b !== 'object' || Array.isArray(b)) {
-        return { ok: false, message: '백업 safetyLedger.lifecycleBudgets 항목 형식이 손상되었습니다.' };
-      }
-      const inv = b.invocations ?? 0;
-      const chars = b.totalChars ?? 0;
-      const cost = b.costKrw ?? 0;
-      const maxInv = b.maxInvocations ?? DEFAULT_MAX_EPOCH_INVOCATIONS;
-      const maxCost = b.maxCostKrw ?? DEFAULT_MAX_EPOCH_COST_KRW;
-      if (
-        !Number.isInteger(inv) || inv < 0
-        || !Number.isFinite(chars) || chars < 0
-        || !Number.isFinite(cost) || cost < 0
-        || !Number.isInteger(maxInv) || maxInv < 1 || maxInv > DEFAULT_MAX_EPOCH_INVOCATIONS
-        || !Number.isFinite(maxCost) || maxCost <= 0 || maxCost > DEFAULT_MAX_EPOCH_COST_KRW
-      ) {
+      const budgetCheck = validateBudgetRecordFailClosed(b);
+      if (!budgetCheck.ok) {
         return { ok: false, message: '백업 safetyLedger.lifecycleBudgets 수치 또는 상한이 유효하지 않습니다.' };
       }
     }
@@ -857,27 +928,23 @@ export function validateAndMergeRestoredState(
       return { ok: false, code: 'invalid_backup_payload', message: `후보(${id}) 하위 검증·검수·승인 타임스탬프가 유효한 달력 날짜가 아닙니다.` };
     }
 
-    // Strict finite non-negative & ceiling validation on `epochBudget` (`BLOCKER-2` / `UT-07`)
-    let validatedBudgetInput = { invocations: 0, totalChars: 0, costKrw: 0, maxInvocations: DEFAULT_MAX_EPOCH_INVOCATIONS, maxCostKrw: DEFAULT_MAX_EPOCH_COST_KRW };
+    // Strict finite non-negative, cross-field micro-KRW parity, & ceiling validation on `epochBudget` (`BLOCKER-2` / `BF-01`)
+    let validatedBudgetInput = {
+      currencyCode: 'KRW',
+      invocations: 0,
+      totalChars: 0,
+      costMicroKrw: 0,
+      maxCostMicroKrw: DEFAULT_MAX_EPOCH_COST_MICRO_KRW,
+      costKrw: 0,
+      maxInvocations: DEFAULT_MAX_EPOCH_INVOCATIONS,
+      maxCostKrw: DEFAULT_MAX_EPOCH_COST_KRW
+    };
     if (rawCand.epochBudget != null) {
-      if (typeof rawCand.epochBudget !== 'object' || Array.isArray(rawCand.epochBudget)) {
-        return { ok: false, code: 'invalid_backup_payload', message: `후보(${id}) epochBudget 형식이 손상되었습니다.` };
+      const budgetCheck = validateBudgetRecordFailClosed(rawCand.epochBudget);
+      if (!budgetCheck.ok) {
+        return { ok: false, code: 'invalid_backup_payload', message: `후보(${id}) epochBudget 수치·화폐단위 정합성 또는 상한(최대 16회 / ₩150)이 유효하지 않습니다.` };
       }
-      const inv = rawCand.epochBudget.invocations ?? 0;
-      const chars = rawCand.epochBudget.totalChars ?? 0;
-      const cost = rawCand.epochBudget.costKrw ?? 0;
-      const maxInv = rawCand.epochBudget.maxInvocations ?? DEFAULT_MAX_EPOCH_INVOCATIONS;
-      const maxCost = rawCand.epochBudget.maxCostKrw ?? DEFAULT_MAX_EPOCH_COST_KRW;
-      if (
-        !Number.isInteger(inv) || inv < 0
-        || !Number.isFinite(chars) || chars < 0
-        || !Number.isFinite(cost) || cost < 0
-        || !Number.isInteger(maxInv) || maxInv < 1 || maxInv > DEFAULT_MAX_EPOCH_INVOCATIONS
-        || !Number.isFinite(maxCost) || maxCost <= 0 || maxCost > DEFAULT_MAX_EPOCH_COST_KRW
-      ) {
-        return { ok: false, code: 'invalid_backup_payload', message: `후보(${id}) epochBudget 수치 또는 상한(최대 16회 / ₩150)이 유효하지 않습니다.` };
-      }
-      validatedBudgetInput = { invocations: inv, totalChars: chars, costKrw: cost, maxInvocations: maxInv, maxCostKrw: maxCost };
+      validatedBudgetInput = budgetCheck.normalized;
     }
 
     const priorLocked = lockedByCandidateId.get(id) ?? null;
@@ -923,14 +990,25 @@ export function validateAndMergeRestoredState(
     const floor = combinedFloorLedger.lifecycleBudgets[`${id}::${effectiveEpoch}`];
     const baseInv = effectiveEpoch === rawEpoch ? validatedBudgetInput.invocations : 0;
     const baseChars = effectiveEpoch === rawEpoch ? validatedBudgetInput.totalChars : 0;
-    const baseCost = effectiveEpoch === rawEpoch ? validatedBudgetInput.costKrw : 0;
+    const baseCostMicro = effectiveEpoch === rawEpoch ? validatedBudgetInput.costMicroKrw : 0;
+    const floorCostMicro = Number.isInteger(floor?.costMicroKrw) && floor.costMicroKrw >= 0
+      ? floor.costMicroKrw
+      : Math.round(Math.max(0, Number(floor?.costKrw ?? 0)) * MICRO_KRW_PER_KRW);
+    const floorMaxCostMicro = Number.isInteger(floor?.maxCostMicroKrw) && floor.maxCostMicroKrw > 0
+      ? floor.maxCostMicroKrw
+      : Math.round(Math.max(1 / MICRO_KRW_PER_KRW, Number(floor?.maxCostKrw ?? DEFAULT_MAX_EPOCH_COST_KRW)) * MICRO_KRW_PER_KRW);
+    const mergedCostMicroKrw = Math.max(0, baseCostMicro, floorCostMicro);
+    const mergedMaxCostMicroKrw = Math.min(validatedBudgetInput.maxCostMicroKrw, floorMaxCostMicro);
     cloned.epochBudget = {
       lifecycleEpoch: effectiveEpoch,
+      currencyCode: 'KRW',
       invocations: Math.max(0, baseInv, floor?.invocations ?? 0),
       totalChars: Math.max(0, baseChars, floor?.totalChars ?? 0),
-      costKrw: Math.max(0, baseCost, floor?.costKrw ?? 0),
+      costMicroKrw: mergedCostMicroKrw,
+      maxCostMicroKrw: mergedMaxCostMicroKrw,
+      costKrw: mergedCostMicroKrw / MICRO_KRW_PER_KRW,
       maxInvocations: Math.min(validatedBudgetInput.maxInvocations, floor?.maxInvocations ?? DEFAULT_MAX_EPOCH_INVOCATIONS),
-      maxCostKrw: Math.min(validatedBudgetInput.maxCostKrw, floor?.maxCostKrw ?? DEFAULT_MAX_EPOCH_COST_KRW)
+      maxCostKrw: mergedMaxCostMicroKrw / MICRO_KRW_PER_KRW
     };
 
     validatedCandidates.push(cloned);

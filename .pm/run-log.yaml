@@ -1,0 +1,19 @@
+# 실행 기록 — pm CLI가 덧붙인다(§7.2). 다시 만들 수 없는 기록
+- {seq: 1, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: c724b7c4d18ce77d099722804841f630235c345c15c961bd8afffc43148fd7f2, exit: 1}
+- {seq: 2, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: c724b7c4d18ce77d099722804841f630235c345c15c961bd8afffc43148fd7f2, exit: 1}
+- {seq: 3, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 156512e5accd32fc743813697d37da79f4e97021db9bbb91dc236ec1831150de, exit: 0}
+- {seq: 4, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 156512e5accd32fc743813697d37da79f4e97021db9bbb91dc236ec1831150de, exit: 0}
+- {seq: 5, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 04b0243ef2959005b71f079a00f228d9d6540723047a3ea732cd608041a6ec7e, exit: 0}
+- {seq: 6, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 04b0243ef2959005b71f079a00f228d9d6540723047a3ea732cd608041a6ec7e, exit: 0}
+- {seq: 7, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 54d25372a940495e9de2941c8a9419e8352f352c3a6c763bb78361d4bf94d1b8, exit: 0}
+- {seq: 8, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 54d25372a940495e9de2941c8a9419e8352f352c3a6c763bb78361d4bf94d1b8, exit: 0}
+- {seq: 9, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: e21790c96bceae2cd01d37af84c9cc9a82ac8756f685773036e5b9c1290cb471, exit: 0}
+- {seq: 10, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: e21790c96bceae2cd01d37af84c9cc9a82ac8756f685773036e5b9c1290cb471, exit: 0}
+- {seq: 11, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 7e5b8ffc01345e49429279acf8f508f481beff9ee3d7e527dad22977dc3fd745, exit: 0}
+- {seq: 12, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 7e5b8ffc01345e49429279acf8f508f481beff9ee3d7e527dad22977dc3fd745, exit: 0}
+- {seq: 13, cmd: '-C c:\ProjectS\threadscout-ai gate pass G0 --approved-by 오너', at: '2026-12-22', inputs_sha256: 4622e42bf3ea2964701f8b5e65fd625aff43519a4f5b02d3de89054190ab7c53, exit: 0}
+- {seq: 14, cmd: '-C c:\ProjectS\threadscout-ai gate pass G1 --approved-by 오너', at: '2026-12-22', inputs_sha256: f3494957cc4ad55677355b0fe12cc2908f88125fc381b86722687a35989b3082, exit: 0}
+- {seq: 15, cmd: '-C c:\ProjectS\threadscout-ai gate pass G2 --approved-by 오너', at: '2026-12-22', inputs_sha256: c553411801f29d11fb3e35a96c22968e2bbb4c6ab3d07c9751bfbcfe7f63ef68, exit: 0}
+- {seq: 16, cmd: '-C c:\ProjectS\threadscout-ai baseline', at: '2026-12-22', inputs_sha256: c24e7c5080fc441f0ff1dbf4d4b661ba403b92b45e3cccd9f19678adc2ccbf09, exit: 0}
+- {seq: 17, cmd: '-C c:\ProjectS\threadscout-ai sync --today 2026-12-22', at: '2026-12-22', inputs_sha256: 4028f6e7bd6ca6a194841aea7204b04844c8a9df9c24705e0902aca9beb782b9, exit: 0}
+- {seq: 18, cmd: '-C c:\ProjectS\threadscout-ai validate', at: '2026-12-22', inputs_sha256: 4028f6e7bd6ca6a194841aea7204b04844c8a9df9c24705e0902aca9beb782b9, exit: 0}

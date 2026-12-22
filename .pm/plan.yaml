@@ -1,0 +1,34 @@
+# 생성됨 — 직접 수정 금지 (pm tailor). 입력은 profile.yaml·overrides.yaml
+schema_version: 1
+scale: M
+audit_stages: 2
+phases: [착수, 분석, 설계, 구현(반복), 통합시험, 전개, 종료]
+gates: [G0, G1, G2, DOD@sprint, G3, G4]
+approval: simple
+self_check: false
+packs: []
+audit: null
+artifacts:
+- {id: A01, name: 프로젝트 헌장, method: W, required: false}
+- {id: A03, name: 역할과 책임(RACI), method: W, required: false}
+- {id: A04, name: 프로젝트 관리 계획서, method: W, required: false}
+- {id: A10, name: 요구사항정의서, method: D, required: false}
+- {id: A11, name: 요구사항 추적표(RTM), method: D, required: false}
+- {id: A12, name: WBS, method: D, required: false}
+- {id: A13, name: 일정표 (간트·마일스톤), method: D, required: false}
+- {id: A20, name: 아키텍처 설계서, method: W, required: false}
+- {id: A21, name: 상세 설계서 (화면·인터페이스·데이터), method: W, required: false}
+- {id: A30, name: 시험 계획·결과서, method: W+D, required: false}
+- {id: A40, name: 전개(이행) 계획서, method: W, required: false}
+- {id: A41, name: 교육·인수인계서, method: W, required: false}
+- {id: A50, name: 주간보고, method: D+W, required: false}
+- {id: A60, name: 리스크 등록부, method: D, required: false}
+- {id: A61, name: 이슈 로그, method: D, required: false}
+- {id: A62, name: 변경 로그, method: D, required: false}
+- {id: A63, name: 결정 로그, method: D, required: false}
+- {id: A70, name: 완료보고서·교훈, method: W, required: false}
+- {id: A80, name: 제품 백로그 (+제품 목표), method: D, required: false}
+- {id: A81, name: 스프린트 계획·리뷰·회고, method: W, required: false}
+applied: [M-HYBRID, GOV-INTERNAL, 'OVR:remove:A02', 'OVR:remove:A51']
+conflicts: []
+waived: []

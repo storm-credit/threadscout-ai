@@ -315,14 +315,20 @@ export function invalidateActiveSchedulesForCandidate(state, candidateId, reason
   return count;
 }
 
+const MICRO_KRW_PER_KRW = 1_000_000;
+
 function createFreshEpochBudget(lifecycleEpoch = 1, { maxInvocations = 16, maxCostKrw = 150 } = {}) {
+  const maxCostMicroKrw = Math.max(1, Math.round(Number(maxCostKrw || 150) * MICRO_KRW_PER_KRW));
   return {
     lifecycleEpoch,
+    currencyCode: 'KRW',
     invocations: 0,
     totalChars: 0,
+    costMicroKrw: 0,
+    maxCostMicroKrw,
     costKrw: 0,
     maxInvocations,
-    maxCostKrw
+    maxCostKrw: maxCostMicroKrw / MICRO_KRW_PER_KRW
   };
 }
 
@@ -332,22 +338,42 @@ function chargeEpochBudget(candidate, { chars = 600 } = {}) {
     candidate.epochBudget = createFreshEpochBudget(epoch);
   }
   const eb = candidate.epochBudget;
+  const maxCostMicroKrw = Number.isInteger(eb.maxCostMicroKrw) && eb.maxCostMicroKrw > 0
+    ? eb.maxCostMicroKrw
+    : Math.max(1, Math.round(Number(eb.maxCostKrw ?? 150) * MICRO_KRW_PER_KRW));
+  const prevCostMicroKrw = Number.isInteger(eb.costMicroKrw) && eb.costMicroKrw >= 0
+    ? eb.costMicroKrw
+    : Math.round(Math.max(0, Number(eb.costKrw ?? 0)) * MICRO_KRW_PER_KRW);
+  const addedChars = Math.max(100, Math.round(Number(chars) || 0));
   const nextInvocations = eb.invocations + 1;
-  const nextChars = eb.totalChars + Math.max(100, Number(chars) || 0);
-  const nextCost = Number(((nextChars / 1000) * 1.5).toFixed(4));
-  if (nextInvocations > eb.maxInvocations || nextCost > eb.maxCostKrw) {
+  const nextChars = eb.totalChars + addedChars;
+  // 1.5 KRW per 1,000 chars = 1,500 micro-KRW per char (monotonic exact integer accumulation)
+  const nextCostMicroKrw = Math.max(prevCostMicroKrw + addedChars * 1500, nextChars * 1500);
+  const nextCost = nextCostMicroKrw / MICRO_KRW_PER_KRW;
+  if (nextInvocations > eb.maxInvocations || nextCostMicroKrw > maxCostMicroKrw) {
     throw new ApplicationCommandError(
       `Candidate ${candidate.id} (epoch ${epoch}) cumulative specialist budget exhausted.`,
       {
         code: 'budget_exhausted',
         statusCode: 429,
-        details: { candidateId: candidate.id, lifecycleEpoch: epoch, invocations: eb.invocations, costKrw: eb.costKrw }
+        details: {
+          candidateId: candidate.id,
+          lifecycleEpoch: epoch,
+          currencyCode: 'KRW',
+          invocations: eb.invocations,
+          costMicroKrw: prevCostMicroKrw,
+          costKrw: prevCostMicroKrw / MICRO_KRW_PER_KRW
+        }
       }
     );
   }
+  eb.currencyCode = 'KRW';
   eb.invocations = nextInvocations;
   eb.totalChars = nextChars;
+  eb.costMicroKrw = nextCostMicroKrw;
+  eb.maxCostMicroKrw = maxCostMicroKrw;
   eb.costKrw = nextCost;
+  eb.maxCostKrw = maxCostMicroKrw / MICRO_KRW_PER_KRW;
 }
 
 function invalidateDownstream(candidate, reason, { keepEvidence = true, keepStrategies = false, keepDrafts = false } = {}) {
