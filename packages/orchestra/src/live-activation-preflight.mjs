@@ -208,7 +208,9 @@ export function toPublicWebPreflightSummary(report) {
     ['OPENAI_API_KEY', 'OpenAI API 키'],
     ['ANTHROPIC_API_KEY', 'Anthropic API 키'],
     ['AI_API_KEY', 'AI API 키'],
+    ['THREADSCOUT_OPERATOR_TOKEN_PREVIOUS', '이전 운영자 스튜디오 토큰'],
     ['THREADSCOUT_OPERATOR_TOKEN', '운영자 스튜디오 토큰'],
+    ['THREADSCOUT_SESSION_SECRET_PREVIOUS', '이전 운영자 세션 서명 키'],
     ['THREADSCOUT_SESSION_SECRET', '운영자 세션 서명 키'],
     ['THREADSCOUT_GLOBAL_KILL_SWITCH', '글로벌 킬스위치']
   ];
@@ -222,8 +224,8 @@ export function toPublicWebPreflightSummary(report) {
     for (const [envVar, labelKo] of ENV_NAME_LABELS_KO) {
       out = out.replaceAll(envVar, labelKo);
     }
-    // Catch-all safety strip for any uppercase *_KEY / *_SECRET / *_TOKEN identifier
-    out = out.replace(/\b[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN|APP_ID|USER_ID|CLIENT_ID)\b/g, '외부 인증 키');
+    // Catch-all safety strip for any uppercase *_KEY / *_SECRET / *_TOKEN (including *_PREVIOUS) identifier
+    out = out.replace(/\b[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN|APP_ID|USER_ID|CLIENT_ID)(?:_[A-Z0-9]+)*\b/g, '외부 인증 키');
     return out;
   };
 

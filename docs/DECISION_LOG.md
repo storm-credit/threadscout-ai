@@ -608,3 +608,22 @@ Following `Slice O` (PR #39), `run_scout_intake` was active on `POST /api/comman
 ### Impact
 
 Adds `.gitattributes` (`eol=lf`), `apps/web/scout-batch-parser.js` (allowlisted only on `OPERATOR_STATIC_ALLOWLIST`, `403` on `public_showcase`), segmented `#capture-tab-manual` / `#capture-tab-scout` modal UI, `'Scout 발굴 후보'` card/workspace provenance badges, and `tests/scout-batch-intake-ui.test.mjs` (`TC-12`), verified live in `browser` at `360×740` mobile and `1440×900` desktop (`0` console/page errors, `#001` showcase approval end-to-end).
+
+---
+
+## 2026-12-22 — Implement Zero-Downtime Dual-Key Operator Secret Rotation, S1 `0s` Emergency Revocation & Supply-Chain Lockfile/Gitleaks Gate (`Slice Q`, `D-08`)
+
+### Context
+
+Following `Slice P` (PR #40), `pm validate` surfaced `W-SEC-SUPPLY-CHAIN-MISSING` (`ops_security.dependency_lock_and_rotation: false`), requiring pinned lockfile governance, CI CVE + `gitleaks --redact` enforcement, and dual-key `[active_key, previous_key]` zero-downtime secret rotation with bounded overlap (`[sessionTtlSeconds, 7d]`) and S1 `0s` emergency revocation.
+
+### Four options reviewed & selected approach (`docs/implementation/DUAL_KEY_ROTATION_AND_SUPPLY_CHAIN_PLAN.md`)
+
+1. **Option 1 (SELECTED):** Constant-time `[active, previous]` token & session-HMAC verification in `apps/web/operator-auth.mjs` (`active_key`-only session issuance, `[sessionTtlSeconds, 604,800s]` bounded overlap or UTC `rotationExpiresAt` `<= 7d`, non-lockout retired-cookie `Max-Age=0` clear vs `429` forged-cookie lockout, `0s` S1 `emergencyRevokePrevious` & fail-closed `server.rotateOperatorSecrets`, cumulative `[REDACTED]` scrubbing across current & retired secrets) + zero-dependency `package-lock.json` (`lockfileVersion: 3`) + `evaluateSupplyChainGovernance` (freezing the 3 historical commit-bound `.gitleaksignore` false positives) + CI `npm ci`, `npm audit --audit-level=high`, and SHA-256-pinned `gitleaks v8.24.2`.
+2. **Option 2:** Keep single-key restart-only rotation (drops live operator sessions and leaves `W-SEC-SUPPLY-CHAIN-MISSING` open).
+3. **Option 3:** Unbounded multi-key ring without expiry (violates `<= 7d` overlap ceiling).
+4. **Option 4:** External SaaS KMS / OIDC runtime SDK (violates zero-dependency constitution).
+
+### Impact
+
+Resolves `W-SEC-SUPPLY-CHAIN-MISSING` (`dependency_lock_and_rotation: true` in `.pm/readiness.yaml`), updates `K04.md`, `K07.md`, `SECURITY_ARCHITECTURE.md`, `.env.example`, and `DEPLOYMENT_GUIDE.md`, upgrades `.github/workflows/ci.yml` (`gitleaks=PASS` + `npm audit`), and verifies behaviour via `tests/dual-key-rotation-and-supply-chain.test.mjs` (`TC-13`).

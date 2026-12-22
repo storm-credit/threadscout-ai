@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { APPLICATION_STATE_VERSION, ApplicationCommandError, assertPublicReadModelSafe } from './application-state.mjs';
 import { applySuppressionToState, SuppressionApplicationStore } from './candidate-suppression-store.mjs';
 import { ManualProductOrchestratorService } from './manual-orchestrator.mjs';
-import { SURFACE_MODES, createOperatorAuthController, normalizeHostname } from './operator-auth.mjs';
+import { MIN_OPERATOR_TOKEN_LENGTH, SURFACE_MODES, createOperatorAuthController, normalizeHostname } from './operator-auth.mjs';
 import { SqliteApplicationStore, isNodeSqliteAvailable } from '../../packages/database/src/sqlite-store.mjs';
 import { AGENT_REGISTRY, SPECIALIST_AGENTS } from '../../packages/orchestra/src/agent-registry.mjs';
 import {
@@ -284,8 +284,13 @@ export function createThreadScoutServer({
   surfaceMode = process.env.THREADSCOUT_SURFACE_MODE || '',
   bindHost = process.env.THREADSCOUT_BIND_HOST || '127.0.0.1',
   operatorToken = process.env.THREADSCOUT_OPERATOR_TOKEN || '',
+  operatorTokenPrevious = process.env.THREADSCOUT_OPERATOR_TOKEN_PREVIOUS || '',
   sessionSecret = process.env.THREADSCOUT_SESSION_SECRET || '',
+  sessionSecretPrevious = process.env.THREADSCOUT_SESSION_SECRET_PREVIOUS || '',
   sessionTtlSeconds = process.env.THREADSCOUT_SESSION_TTL_SECONDS || undefined,
+  rotationWindowSeconds = process.env.THREADSCOUT_SECRET_ROTATION_WINDOW_SECONDS ?? undefined,
+  rotationExpiresAt = process.env.THREADSCOUT_SECRET_ROTATION_EXPIRES_AT || '',
+  emergencyRevokePrevious = process.env.THREADSCOUT_EMERGENCY_REVOKE_PREVIOUS,
   trustProxy = parseBoolEnv(process.env.THREADSCOUT_TRUST_PROXY),
   nodeEnv = process.env.NODE_ENV || 'development',
   clock,
@@ -293,15 +298,17 @@ export function createThreadScoutServer({
   logger = null
 } = {}) {
   const serverStartedAtMs = Date.now();
-  const configuredRuntimeSecretValues = [operatorToken, sessionSecret]
-    .map((v) => String(v ?? '').trim())
-    .filter((v) => [...v].length >= 4);
+  const initialSecretCandidates = [operatorToken, operatorTokenPrevious, sessionSecret, sessionSecretPrevious]
+    .map((v) => String(v ?? '').trim());
+  const cumulativeRuntimeSecretValues = new Set(
+    initialSecretCandidates.filter((v) => [...v].length >= MIN_OPERATOR_TOKEN_LENGTH)
+  );
   const telemetry = logger ?? createStructuredLogger({
-    secretValues: configuredRuntimeSecretValues,
+    secretValues: initialSecretCandidates.filter((v) => [...v].length >= 4),
     clock
   });
   const checkSafePayload = (payload) => assertPublicReadModelSafe(payload, {
-    extraSecretValues: configuredRuntimeSecretValues,
+    extraSecretValues: [...cumulativeRuntimeSecretValues],
     env: process.env
   });
 
@@ -309,8 +316,13 @@ export function createThreadScoutServer({
     surfaceMode,
     bindHost,
     operatorToken,
+    operatorTokenPrevious,
     sessionSecret,
+    sessionSecretPrevious,
     sessionTtlSeconds,
+    rotationWindowSeconds,
+    rotationExpiresAt,
+    emergencyRevokePrevious,
     trustProxy,
     nodeEnv,
     clock
@@ -669,7 +681,8 @@ export function createThreadScoutServer({
       // Operator authentication endpoints (`disabled` in `public_showcase` mode)
       if (isRead && requestUrl.pathname === '/api/auth/session') {
         const status = auth.getSessionStatus(req);
-        return json(res, status.statusCode, status.payload, {}, method);
+        const extra = status.clearCookie ? { 'set-cookie': status.clearCookie } : {};
+        return json(res, status.statusCode, status.payload, extra, method);
       }
 
       if (method === 'POST' && requestUrl.pathname === '/api/auth/login') {
@@ -909,6 +922,21 @@ export function createThreadScoutServer({
     }
   });
 
+  server.rotateOperatorSecrets = (nextOptions = {}) => {
+    const longSecrets = [
+      nextOptions?.operatorToken,
+      nextOptions?.operatorTokenPrevious,
+      nextOptions?.sessionSecret,
+      nextOptions?.sessionSecretPrevious
+    ]
+      .map((v) => String(v ?? '').trim())
+      .filter((v) => [...v].length >= MIN_OPERATOR_TOKEN_LENGTH);
+    telemetry.addSecretValues?.(longSecrets);
+    const status = auth.rotateSecrets(nextOptions);
+    for (const s of longSecrets) cumulativeRuntimeSecretValues.add(s);
+    return status;
+  };
+  server.getOperatorRotationStatus = () => auth.getRotationStatus();
   server.getRecentStructuredLogs = () => telemetry.getRecentLogs();
   server.on('close', () => {
     store?.close?.();

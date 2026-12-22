@@ -21,7 +21,9 @@ const RUNTIME_CREDENTIAL_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   'AI_API_KEY',
   'THREADSCOUT_OPERATOR_TOKEN',
-  'THREADSCOUT_SESSION_SECRET'
+  'THREADSCOUT_OPERATOR_TOKEN_PREVIOUS',
+  'THREADSCOUT_SESSION_SECRET',
+  'THREADSCOUT_SESSION_SECRET_PREVIOUS'
 ];
 
 const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -41,8 +43,12 @@ const EXACT_SENSITIVE_FIELD_NAMES = new Set([
   'x-operator-token',
   'operatortoken',
   'operator_token',
+  'operatortokenprevious',
+  'operator_token_previous',
   'sessionsecret',
   'session_secret',
+  'sessionsecretprevious',
+  'session_secret_previous',
   'password',
   'passwd',
   'secret',
@@ -194,10 +200,20 @@ export function createStructuredLogger({
   maxRecent = 100,
   clock = null
 } = {}) {
-  const effectiveSecrets = [
-    ...(Array.isArray(secretValues) ? secretValues : []),
-    ...RUNTIME_CREDENTIAL_ENV_KEYS.map((key) => String(env?.[key] ?? '').trim())
-  ];
+  const effectiveSecrets = new Set(
+    [
+      ...(Array.isArray(secretValues) ? secretValues : []),
+      ...RUNTIME_CREDENTIAL_ENV_KEYS.map((key) => String(env?.[key] ?? '').trim())
+    ]
+      .map((v) => String(v ?? '').trim())
+      .filter((v) => [...v].length >= 4)
+  );
+  function addSecretValues(extraValues = []) {
+    for (const val of Array.isArray(extraValues) ? extraValues : []) {
+      const trimmed = String(val ?? '').trim();
+      if ([...trimmed].length >= 4) effectiveSecrets.add(trimmed);
+    }
+  }
   const recent = [];
   const defaultSink = typeof sink === 'function'
     ? sink
@@ -216,7 +232,7 @@ export function createStructuredLogger({
         level: entry.level || 'info',
         event: entry.event || 'http_request'
       },
-      { secretValues: effectiveSecrets }
+      { secretValues: [...effectiveSecrets] }
     );
     const serialized = JSON.stringify(redacted);
     recent.push(redacted);
@@ -230,6 +246,7 @@ export function createStructuredLogger({
     info: (entry = {}) => log({ ...entry, level: 'info' }),
     warn: (entry = {}) => log({ ...entry, level: 'warn' }),
     error: (entry = {}) => log({ ...entry, level: 'error' }),
+    addSecretValues,
     getRecentLogs: () => structuredClone(recent)
   });
 }

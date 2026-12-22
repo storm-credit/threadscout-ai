@@ -161,3 +161,17 @@
   code_path: tests/scout-batch-intake-ui.test.mjs
   evidence_path: docs/IMPLEMENTATION_STATUS.md
   commit: b9cbbd215ddfccfb061f7b1c6015538b18f5e65e
+
+- id: TC-13
+  title: 오퍼레이터 시크릿 무중단 듀얼 키([active, previous]) 로테이션·유한 중첩 자동 폐기·S1 0초 즉시 폐기·누적 마스킹 및 공급망 lockfile/Gitleaks 관문 검증
+  reqs: [REQ-10, REQ-12]
+  env: local
+  kind: security_negative
+  negative_case: true
+  baseline_expected: active 전용 쿠키 서명, [sessionTtlSeconds, 7일] 중첩 수용 후 구 키 자동 401 폐기(정상 구 쿠키는 IP 잠금 없이 삭제·위조 쿠키는 429 차단), S1 0초 폐기, 현역·폐기 시크릿 누적 [REDACTED] 마스킹, 외부 npm 패키지·미승인 .gitleaksignore 차단 통과
+  expected: active 전용 쿠키 서명, [sessionTtlSeconds, 7일] 중첩 수용 후 구 키 자동 401 폐기(정상 구 쿠키는 IP 잠금 없이 삭제·위조 쿠키는 429 차단), S1 0초 폐기, 현역·폐기 시크릿 누적 [REDACTED] 마스킹, 외부 npm 패키지·미승인 .gitleaksignore 차단 통과
+  result: pass
+  actual: dual-key-rotation-and-supply-chain 보정 음수·HTTP E2E 4개 시험, npm audit(취약점 0건), gitleaks v8.24.2 전체 이력 스캔(유출 0건) 및 거버넌스 검증 전수 통과
+  code_path: tests/dual-key-rotation-and-supply-chain.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+  commit: e7b798933b7c521860b656c3b12988b6043b83a0

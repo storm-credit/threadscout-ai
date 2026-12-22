@@ -193,7 +193,12 @@ export async function exportStaticShowcaseFromStore({
     readFile(path.resolve(repoRoot, 'apps/web/card-visuals.js'), 'utf8')
   ]);
 
-  const extraSecrets = [env?.THREADSCOUT_OPERATOR_TOKEN, env?.THREADSCOUT_SESSION_SECRET]
+  const extraSecrets = [
+    env?.THREADSCOUT_OPERATOR_TOKEN,
+    env?.THREADSCOUT_OPERATOR_TOKEN_PREVIOUS,
+    env?.THREADSCOUT_SESSION_SECRET,
+    env?.THREADSCOUT_SESSION_SECRET_PREVIOUS
+  ]
     .map((v) => String(v ?? '').trim())
     .filter((v) => [...v].length >= 8);
 

@@ -23,6 +23,12 @@ export const STATE_MAX_BYTES = 35 * 1024;
 export const EXPECTED_BOUNDARY_SHA_PREFIX = '76e1e6d8bbd45f97';
 export const MAX_LOCAL_ACTION_SPACE_TOOLS = 5;
 
+export const FROZEN_HISTORICAL_GITLEAKS_FINGERPRINTS = Object.freeze([
+  '26b1e28cb034237442af214f72d94a70e7d78f15:tests/static-showcase-and-maos-023.test.mjs:generic-api-key:36',
+  'baa85e5bbd839e32c51ab9a025928ac26f1ac11d:tests/static-showcase-and-maos-023.test.mjs:generic-api-key:36',
+  '6047b76571f558941ae7a5aa6ca186229afc633f:README.md:generic-api-key:70'
+]);
+
 // Built dynamically so this checker file itself contains zero literal suppression/skip tokens
 const SUPPRESSION_PATTERNS = [
   new RegExp(`eslint-${'disable'}`),
@@ -70,7 +76,8 @@ export function evaluateFloorGuard({
   removedLinesByFile = {},
   deletedPaths = [],
   trackedPaths = [],
-  gitleaksResult = { status: 'NOT_MEASURED', detail: 'gitleaks binary not installed locally' }
+  gitleaksResult = { status: 'NOT_MEASURED', detail: 'gitleaks binary not installed locally' },
+  requireGitleaks = false
 } = {}) {
   const errors = [];
 
@@ -139,6 +146,8 @@ export function evaluateFloorGuard({
   }
   if (gitleaksResult?.status === 'FAIL') {
     errors.push(`gitleaks --redact reported secret findings: ${gitleaksResult.detail || 'redacted'}`);
+  } else if (requireGitleaks && gitleaksResult?.status !== 'PASS') {
+    errors.push(`gitleaks --redact is mandatory when requireGitleaks=true (GITHUB_ACTIONS), got status=${gitleaksResult?.status ?? 'NOT_MEASURED'}.`);
   }
 
   return Object.freeze({
@@ -651,6 +660,130 @@ function runGitleaksIfInstalled(repoRoot) {
   }
 }
 
+/**
+ * Pure supply-chain lockfile & frozen `.gitleaksignore` baseline evaluator (`Slice Q`, `REQ-10`, `K04.md` §3).
+ * Enforces zero external npm packages, pinned `package-lock.json` (`lockfileVersion: 3`), and zero net-new `.gitleaksignore` suppressions.
+ */
+export function evaluateSupplyChainGovernance({
+  packageJsonText = '',
+  packageLockText = '',
+  gitleaksIgnoreText = ''
+} = {}) {
+  const errors = [];
+  let pkg = null;
+  let lock = null;
+
+  try {
+    pkg = JSON.parse(String(packageJsonText ?? ''));
+    if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
+      errors.push('package.json must be a valid JSON object.');
+      pkg = null;
+    }
+  } catch {
+    errors.push('package.json is missing or invalid JSON.');
+  }
+
+  if (pkg) {
+    for (const depField of [
+      'dependencies',
+      'devDependencies',
+      'optionalDependencies',
+      'peerDependencies',
+      'bundledDependencies',
+      'bundleDependencies',
+      'overrides'
+    ]) {
+      if (!Object.hasOwn(pkg, depField) || pkg[depField] === undefined) continue;
+      const val = pkg[depField];
+      const count = Array.isArray(val)
+        ? val.length
+        : (val && typeof val === 'object' ? Object.keys(val).length : 1);
+      if (count > 0) {
+        errors.push(`package.json field '${depField}' contains ${count} external entries; runtime/dev external npm packages are default-denied.`);
+      }
+    }
+  }
+
+  if (!String(packageLockText ?? '').trim()) {
+    errors.push('package-lock.json is missing; supply-chain lockfile pinning is required.');
+  } else {
+    try {
+      lock = JSON.parse(String(packageLockText));
+      if (!lock || typeof lock !== 'object' || Array.isArray(lock)) {
+        errors.push('package-lock.json must be a valid JSON object.');
+        lock = null;
+      }
+    } catch {
+      errors.push('package-lock.json is invalid JSON.');
+    }
+  }
+
+  if (lock) {
+    if (lock.lockfileVersion !== 3) {
+      errors.push(`package-lock.json must use lockfileVersion 3 (got ${lock.lockfileVersion}).`);
+    }
+    if (pkg && (lock.name !== pkg.name || lock.version !== pkg.version)) {
+      errors.push(`package-lock.json name/version (${lock.name}@${lock.version}) must match package.json (${pkg.name}@${pkg.version}).`);
+    }
+    if (!lock.packages || typeof lock.packages !== 'object' || Array.isArray(lock.packages) || !Object.hasOwn(lock.packages, '')) {
+      errors.push('package-lock.json is missing root packages[""] entry.');
+    } else {
+      const rootPkgEntry = lock.packages[''];
+      if (rootPkgEntry && typeof rootPkgEntry === 'object') {
+        for (const depField of [
+          'dependencies',
+          'devDependencies',
+          'optionalDependencies',
+          'peerDependencies',
+          'bundledDependencies',
+          'bundleDependencies'
+        ]) {
+          if (!Object.hasOwn(rootPkgEntry, depField) || rootPkgEntry[depField] === undefined) continue;
+          const val = rootPkgEntry[depField];
+          const count = Array.isArray(val) ? val.length : (val && typeof val === 'object' ? Object.keys(val).length : 1);
+          if (count > 0) {
+            errors.push(`package-lock.json packages[""].${depField} contains ${count} external entries; must stay empty.`);
+          }
+        }
+      }
+      if (lock.dependencies && typeof lock.dependencies === 'object' && Object.keys(lock.dependencies).length > 0) {
+        errors.push(`package-lock.json top-level dependencies contains ${Object.keys(lock.dependencies).length} entries; must stay empty.`);
+      }
+      for (const pkgKey of Object.keys(lock.packages)) {
+        if (pkgKey === '') continue;
+        errors.push(`Unapproved external package '${pkgKey}' in package-lock.json violates zero-dependency supply-chain policy.`);
+        const entry = lock.packages[pkgKey];
+        if (
+          !/^sha(?:512|384|256)-[A-Za-z0-9+/=]{32,}$/.test(String(entry?.integrity ?? ''))
+          || !/^https:\/\//.test(String(entry?.resolved ?? ''))
+        ) {
+          errors.push(`Lockfile entry '${pkgKey}' is missing HTTPS resolved URL or cryptographic integrity hash.`);
+        }
+      }
+    }
+  }
+
+  const frozenSet = new Set(FROZEN_HISTORICAL_GITLEAKS_FINGERPRINTS);
+  const activeIgnoreLines = String(gitleaksIgnoreText ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith('#'));
+
+  for (const line of activeIgnoreLines) {
+    if (!frozenSet.has(line)) {
+      errors.push(`Net-new or unapproved .gitleaksignore entry blocked by Floor Guard: ${line}`);
+    }
+  }
+
+  return Object.freeze({
+    ok: errors.length === 0,
+    lockfileVersion: lock?.lockfileVersion ?? null,
+    lockedPackageCount: lock?.packages && typeof lock.packages === 'object' ? Object.keys(lock.packages).length : 0,
+    frozenGitleaksFingerprints: activeIgnoreLines.length,
+    errors: Object.freeze(errors)
+  });
+}
+
 export async function runRepositoryGovernanceCheck(repoRoot) {
   const rootCandidates = ['CLAUDE.md', 'AGENTS.md', 'MEMORY.md'];
   const rootFiles = [];
@@ -670,15 +803,26 @@ export async function runRepositoryGovernanceCheck(repoRoot) {
     b0MatrixMd,
     blindSpotSweepMd,
     acceptanceTestsMd,
-    implementationStatusMd
+    implementationStatusMd,
+    packageJsonText,
+    packageLockText,
+    gitleaksIgnoreText
   ] = await Promise.all([
     readFile(path.join(repoRoot, 'docs/spec/PRODUCT_REQUIREMENTS.md'), 'utf8'),
     readFile(path.join(repoRoot, 'docs/spec/TRACEABILITY_MATRIX.md'), 'utf8'),
     readFile(path.join(repoRoot, 'docs/spec/B0_TRACEABILITY_MATRIX.md'), 'utf8'),
     readFile(path.join(repoRoot, 'docs/spec/FINAL_BLIND_SPOT_SWEEP.md'), 'utf8'),
     readFile(path.join(repoRoot, 'docs/spec/ACCEPTANCE_TESTS.md'), 'utf8'),
-    readFile(path.join(repoRoot, 'docs/IMPLEMENTATION_STATUS.md'), 'utf8')
+    readFile(path.join(repoRoot, 'docs/IMPLEMENTATION_STATUS.md'), 'utf8'),
+    readFile(path.join(repoRoot, 'package.json'), 'utf8'),
+    readFile(path.join(repoRoot, 'package-lock.json'), 'utf8').catch(() => ''),
+    readFile(path.join(repoRoot, '.gitleaksignore'), 'utf8').catch(() => '')
   ]);
+  const supplyChainCheck = evaluateSupplyChainGovernance({
+    packageJsonText,
+    packageLockText,
+    gitleaksIgnoreText
+  });
   const stateCheck = evaluateActiveStateGovernance({
     content: implementationStatusMd,
     fileName: 'docs/IMPLEMENTATION_STATUS.md'
@@ -721,7 +865,8 @@ export async function runRepositoryGovernanceCheck(repoRoot) {
     removedLinesByFile,
     deletedPaths,
     trackedPaths,
-    gitleaksResult
+    gitleaksResult,
+    requireGitleaks: process.env.GITHUB_ACTIONS === 'true'
   });
 
   const allErrors = [
@@ -729,6 +874,7 @@ export async function runRepositoryGovernanceCheck(repoRoot) {
     ...stateCheck.errors,
     ...traceCheck.errors,
     ...agentCheck.errors,
+    ...supplyChainCheck.errors,
     ...floorCheck.errors
   ];
 
@@ -739,6 +885,7 @@ export async function runRepositoryGovernanceCheck(repoRoot) {
     traceCheck,
     agentCount: agentCheck.agentCount,
     agentCheck,
+    supplyChainCheck,
     floorCheck,
     errors: Object.freeze(allErrors)
   });
@@ -758,6 +905,7 @@ if (isMain) {
     + `state=${report.stateCheck.lineCount}L/${report.stateCheck.byteCount}B, `
     + `PR/NFR=${report.traceCheck.counts.mappedPrNfr}, B0=${report.traceCheck.counts.definedB0}, `
     + `AT=${report.traceCheck.counts.definedAts}, agents=${report.agentCount} (<=5 tools), `
+    + `lockfile=v${report.supplyChainCheck.lockfileVersion}(${report.supplyChainCheck.lockedPackageCount}pkg), `
     + `diff=${report.floorCheck.diffStatus}, gitleaks=${report.floorCheck.gitleaksStatus}.`
   );
 }
