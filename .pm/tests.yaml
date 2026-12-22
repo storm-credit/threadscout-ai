@@ -174,3 +174,4 @@
   actual: dual-key-rotation-and-supply-chain 보정 음수·HTTP E2E 4개 시험, npm audit(취약점 0건), gitleaks v8.24.2 전체 이력 스캔(유출 0건) 및 거버넌스 검증 전수 통과
   code_path: tests/dual-key-rotation-and-supply-chain.test.mjs
   evidence_path: docs/IMPLEMENTATION_STATUS.md
+  commit: e7b798933b7c521860b656c3b12988b6043b83a0
