@@ -147,3 +147,17 @@
   baseline_expected: 배포된 공개 엔드포인트에서 /healthz(또는 정적 진입)·/readyz·닫힌 9필드 카드 조회 및 OG 이미지 응답 60초 내 200 확인
   expected: 배포된 공개 엔드포인트에서 /healthz(또는 정적 진입)·/readyz·닫힌 9필드 카드 조회 및 OG 이미지 응답 60초 내 200 확인
   result: not_run
+
+- id: TC-12
+  title: 웹 스튜디오 Scout 6신호 일괄 관찰 선별 UI·fail-closed 파서·표면 격리(public_showcase 403)·360x740/1440x900 실브라우저 E2E 및 LF 정규화 검증
+  reqs: [REQ-01, REQ-02]
+  env: local
+  kind: e2e_ui
+  negative_case: true
+  baseline_expected: 프로토타입 오염·깨진/비배열 JSON·비숫자/오타/범위 외 신호·25건 초과 차단, 닫힌 18키 JSON(라인 17키) 비업로드 발견 허용목록(권한·상업 플래그 제거), public_showcase 403 격리, SQLite·JSON 일괄 선별→원클릭 검수 준비→#001 승인 통과 및 PM 파일 CRLF 0바이트
+  expected: 프로토타입 오염·깨진/비배열 JSON·비숫자/오타/범위 외 신호·25건 초과 차단, 닫힌 18키 JSON(라인 17키) 비업로드 발견 허용목록(권한·상업 플래그 제거), public_showcase 403 격리, SQLite·JSON 일괄 선별→원클릭 검수 준비→#001 승인 통과 및 PM 파일 CRLF 0바이트
+  result: pass
+  actual: scout-batch-intake-ui 단위·HTTP 시험 통과 및 360x740 모바일·1440x900 데스크톱 실브라우저 일괄 선별→원클릭 검수 준비→#001 승인(콘솔·페이지 오류 0건, 모달 여백 9.29%) 검증 완료
+  code_path: tests/scout-batch-intake-ui.test.mjs
+  evidence_path: docs/IMPLEMENTATION_STATUS.md
+  commit: b9cbbd215ddfccfb061f7b1c6015538b18f5e65e

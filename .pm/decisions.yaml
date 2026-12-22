@@ -59,3 +59,13 @@
   source_ref: docs/DECISION_LOG.md (2026-12-22 Slice O 오케스트라 경계 적정화 결정)
   reqs: [REQ-02]
   tasks: [T01, T05]
+
+- id: D-07
+  title: '웹 스튜디오 세그먼트 캡처 모달 내 Scout 6신호 일괄 관찰 선별 UI(scout-batch-parser.js) 연결 및 .gitattributes(eol=lf) 정규화(Slice P)'
+  basis_kind: decision
+  status: accepted
+  decided_by: 오너
+  decided_at: '2026-12-22'
+  source_ref: docs/DECISION_LOG.md (2026-12-22 Slice P 웹 스튜디오 Scout 일괄 선별 UI 결정)
+  reqs: [REQ-01, REQ-02]
+  tasks: [T04, T05]

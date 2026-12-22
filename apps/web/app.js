@@ -5,6 +5,10 @@ import {
   renderSlide1PhotoCoverCanvas,
   validateSlide1MediaEligibility
 } from './card-visuals.js';
+import {
+  SCOUT_BATCH_SAMPLES,
+  parseScoutBatchInput
+} from './scout-batch-parser.js';
 
 const STANDARD_DISCLOSURES = {
   naver_shopping_connect: '[광고] 이 게시물은 네이버 쇼핑커넥트 활동의 일환으로, 판매 발생 시 수수료를 제공받습니다.',
@@ -14,7 +18,17 @@ const STANDARD_DISCLOSURES = {
 const els = {
   list: document.querySelector('#candidate-list'),
   candidateDialog: document.querySelector('#candidate-dialog'),
+  captureTabManual: document.querySelector('#capture-tab-manual'),
+  captureTabScout: document.querySelector('#capture-tab-scout'),
   candidateForm: document.querySelector('#candidate-form'),
+  scoutIntakeForm: document.querySelector('#scout-intake-form'),
+  scoutSignalPreset: document.querySelector('#scout-signal-preset'),
+  scoutBatchInput: document.querySelector('#scout-batch-input'),
+  scoutSamplePracticalBtn: document.querySelector('#scout-sample-practical'),
+  scoutSampleMixedBtn: document.querySelector('#scout-sample-mixed'),
+  scoutParseError: document.querySelector('#scout-parse-error'),
+  scoutIntakeResult: document.querySelector('#scout-intake-result'),
+  scoutIntakeSubmitBtn: document.querySelector('#scout-intake-submit'),
   workspace: document.querySelector('#workspace-dialog'),
   studioPlaceholder: document.querySelector('#studio-placeholder'),
   dialogTitle: document.querySelector('#dialog-title'),
@@ -364,7 +378,9 @@ function statusClass(value, kind = 'status') {
 }
 
 function cardTemplate(candidate) {
-  const sourceBadge = candidate.synthetic ? '예시 데이터' : '사용자 제공';
+  const sourceBadge = candidate.synthetic
+    ? '예시 데이터'
+    : (candidate.sourceMode === 'scout_discovered' ? 'Scout 발굴 후보' : '사용자 제공');
   const blocker = candidate.topBlocker
     ? `<p class="blocker-line"><strong>지금 막는 것:</strong> ${escapeHtml(candidate.topBlocker)}</p>`
     : '';
@@ -998,6 +1014,7 @@ const ERROR_MESSAGES = {
   route_authority_invalid: () => '이 작업을 수행할 권한 설정이 올바르지 않습니다.',
   specialist_unavailable: () => '담당 에이전트를 사용할 수 없습니다.',
   agent_registry_invalid: () => '에이전트 구성이 올바르지 않습니다.',
+  candidate_capacity_exceeded: (d) => `최대 후보 보관 한도(${d?.maxCandidates ?? 500}건)에 도달했습니다. 백업을 저장한 뒤 정리해 주세요.`,
   unsupported_command: () => '지원하지 않는 명령입니다.',
   orchestrator_command_unknown: () => '지원하지 않는 명령입니다.'
 };
@@ -1341,7 +1358,10 @@ function renderWorkspace() {
     return;
   }
   els.dialogTitle.textContent = `${candidate.cardCode ? `${candidate.cardCode} · ` : ''}${candidate.name}`;
-  els.dialogSubtitle.textContent = `${candidate.synthetic ? '예시 데이터' : '사용자 제공'} · ${statusLabel(candidate.workflowState)} · 서버 rev ${candidate.revision}`;
+  const sourceOriginLabel = candidate.synthetic
+    ? '예시 데이터'
+    : (candidate.sourceMode === 'scout_discovered' ? 'Scout 발굴 후보' : '사용자 제공');
+  els.dialogSubtitle.textContent = `${sourceOriginLabel} · ${statusLabel(candidate.workflowState)} · 서버 rev ${candidate.revision}`;
   els.workspaceAlert.hidden = !candidate.topBlocker;
   els.workspaceAlert.textContent = candidate.topBlocker ?? '';
   renderWorkspaceStatus(candidate);
@@ -1395,7 +1415,9 @@ function renderWorkspace() {
   if (els.draftToneSelect) {
     els.draftToneSelect.value = candidate.draftTone === 'plain' ? 'plain' : 'polite';
   }
-  els.evidenceBasis.textContent = candidate.sourceMode === 'synthetic_fixture' ? '예시 근거' : '사용자 제공 · 네트워크 미검증';
+  els.evidenceBasis.textContent = candidate.sourceMode === 'synthetic_fixture'
+    ? '예시 근거'
+    : (candidate.sourceMode === 'scout_discovered' ? 'Scout 발굴 · 출처 검증 필요' : '사용자 제공 · 네트워크 미검증');
   els.evidenceBasis.className = `status-pill ${candidate.evidenceReadiness === 'ready' ? 'ok' : 'warn'}`;
 
   renderStrategies(candidate);
@@ -2125,7 +2147,148 @@ els.capabilityView?.addEventListener('submit', async (event) => {
   }
 });
 
-document.querySelector('#open-add-candidate').addEventListener('click', () => els.candidateDialog.showModal());
+function clearScoutIntakeFeedback() {
+  if (els.scoutParseError) {
+    els.scoutParseError.hidden = true;
+    els.scoutParseError.textContent = '';
+  }
+  if (els.scoutIntakeResult) {
+    els.scoutIntakeResult.hidden = true;
+    els.scoutIntakeResult.innerHTML = '';
+  }
+}
+
+function setCaptureDialogMode(mode = 'manual') {
+  const isScout = mode === 'scout';
+  if (els.captureTabManual) {
+    els.captureTabManual.classList.toggle('active', !isScout);
+    els.captureTabManual.setAttribute('aria-selected', isScout ? 'false' : 'true');
+    els.captureTabManual.tabIndex = isScout ? -1 : 0;
+  }
+  if (els.captureTabScout) {
+    els.captureTabScout.classList.toggle('active', isScout);
+    els.captureTabScout.setAttribute('aria-selected', isScout ? 'true' : 'false');
+    els.captureTabScout.tabIndex = isScout ? 0 : -1;
+  }
+  if (els.candidateForm) els.candidateForm.hidden = isScout;
+  if (els.scoutIntakeForm) els.scoutIntakeForm.hidden = !isScout;
+  clearScoutIntakeFeedback();
+  if (els.candidateDialog) els.candidateDialog.scrollTop = 0;
+}
+
+els.captureTabManual?.addEventListener('click', () => setCaptureDialogMode('manual'));
+els.captureTabScout?.addEventListener('click', () => setCaptureDialogMode('scout'));
+document.querySelector('.capture-mode-tabs')?.addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  const nextIsScout = els.captureTabManual?.getAttribute('aria-selected') === 'true';
+  setCaptureDialogMode(nextIsScout ? 'scout' : 'manual');
+  (nextIsScout ? els.captureTabScout : els.captureTabManual)?.focus();
+});
+
+els.scoutSamplePracticalBtn?.addEventListener('click', () => {
+  if (els.scoutSignalPreset) els.scoutSignalPreset.value = 'practical_verified';
+  if (els.scoutBatchInput) els.scoutBatchInput.value = SCOUT_BATCH_SAMPLES.practical_duo;
+  clearScoutIntakeFeedback();
+});
+
+els.scoutSampleMixedBtn?.addEventListener('click', () => {
+  if (els.scoutSignalPreset) els.scoutSignalPreset.value = 'practical_verified';
+  if (els.scoutBatchInput) els.scoutBatchInput.value = SCOUT_BATCH_SAMPLES.mixed_triage;
+  clearScoutIntakeFeedback();
+});
+
+function renderScoutIntakeReceipt(resBody) {
+  if (!els.scoutIntakeResult) return;
+  const acceptedIds = Array.isArray(resBody?.acceptedCandidateIds) ? resBody.acceptedCandidateIds : [];
+  const rejected = Array.isArray(resBody?.rejectedItems) ? resBody.rejectedItems : [];
+  const suppressed = Array.isArray(resBody?.suppressedDuplicates) ? resBody.suppressedDuplicates : [];
+  const acceptedRows = acceptedIds.map((id) => {
+    const cand = candidateById(id);
+    const isDupReview = cand?.workflowState === 'duplicate_review';
+    const badgeClass = isDupReview ? 'warn' : 'ok';
+    const badgeText = isDupReview ? '유사 후보 확인 필요' : `${cand?.opportunityScore ?? '-'}점 · 검증 대기`;
+    return `<div class="scout-outcome-row">
+      <div><strong>${escapeHtml(cand?.name ?? id)}</strong></div>
+      <span class="status-pill ${badgeClass}">${escapeHtml(badgeText)}</span>
+    </div>`;
+  });
+  const suppressedRows = suppressed.map((s) => `<div class="scout-outcome-row">
+    <div><strong>${escapeHtml(s.name || '중복 후보')}</strong><br /><span class="muted">브랜드·모델·옵션 3가지가 모두 기존 후보와 일치해 억제됨</span></div>
+    <span class="status-pill warn">중복 억제</span>
+  </div>`);
+  const rejectedRows = rejected.map((r) => `<div class="scout-outcome-row">
+    <div><strong>${escapeHtml(r.name || '탈락 후보')}</strong><br /><span class="muted">${escapeHtml((r.gates ?? []).slice(0, 2).join(' · ') || '기준 점수 미달')}</span></div>
+    <span class="status-pill danger">${escapeHtml(String(r.score ?? 0))}점 탈락</span>
+  </div>`);
+
+  const firstPromotedId = acceptedIds[0] ?? '';
+  els.scoutIntakeResult.hidden = false;
+  els.scoutIntakeResult.innerHTML = `
+    <div class="scout-triage-grid">
+      <article class="scout-triage-stat accepted"><span>선별 등록</span><strong>${Number(resBody?.acceptedCount ?? 0)}건</strong></article>
+      <article class="scout-triage-stat suppressed"><span>중복 억제</span><strong>${Number(resBody?.suppressedDuplicateCount ?? 0)}건</strong></article>
+      <article class="scout-triage-stat rejected"><span>기준 미달 탈락</span><strong>${Number(resBody?.rejectedCount ?? 0)}건</strong></article>
+    </div>
+    ${firstPromotedId ? `<button id="scout-open-first-promoted" class="secondary-button" type="button" data-promoted-id="${escapeHtml(firstPromotedId)}">첫 선별 후보 바로 검수하기</button>` : ''}
+    <div class="scout-outcome-list">
+      ${[...acceptedRows, ...suppressedRows, ...rejectedRows].join('')}
+    </div>
+  `;
+  els.scoutIntakeResult.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+}
+
+els.scoutIntakeResult?.addEventListener('click', (event) => {
+  const btn = event.target.closest('#scout-open-first-promoted');
+  if (!btn) return;
+  const targetId = btn.dataset.promotedId;
+  els.candidateDialog?.close();
+  viewMode = 'today';
+  render();
+  if (targetId && candidateById(targetId)) {
+    openWorkspace(targetId, { autoStep: true });
+  }
+});
+
+els.scoutIntakeForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  clearScoutIntakeFeedback();
+  const parsed = parseScoutBatchInput(els.scoutBatchInput?.value ?? '', {
+    signalPreset: els.scoutSignalPreset?.value || 'practical_verified'
+  });
+  if (!parsed.ok) {
+    if (els.scoutParseError) {
+      els.scoutParseError.hidden = false;
+      els.scoutParseError.textContent = parsed.messageKo;
+    }
+    return;
+  }
+  if (els.scoutIntakeSubmitBtn) els.scoutIntakeSubmitBtn.disabled = true;
+  try {
+    const result = await sendCommand('run_scout_intake', {
+      payload: { items: parsed.items }
+    });
+    if (!result.ok) {
+      if (els.scoutParseError) {
+        els.scoutParseError.hidden = false;
+        els.scoutParseError.textContent = errorToKorean(result.result);
+      }
+      return;
+    }
+    viewMode = 'today';
+    render();
+    renderScoutIntakeReceipt(result.result);
+    if (els.scoutBatchInput) els.scoutBatchInput.value = '';
+    showToast(`Scout 일괄 선별 완료 — 등록 ${result.result.acceptedCount}건 · 중복 억제 ${result.result.suppressedDuplicateCount ?? 0}건 · 탈락 ${result.result.rejectedCount}건`);
+  } finally {
+    if (els.scoutIntakeSubmitBtn) els.scoutIntakeSubmitBtn.disabled = false;
+  }
+});
+
+document.querySelector('#open-add-candidate').addEventListener('click', () => {
+  setCaptureDialogMode('manual');
+  els.candidateDialog.showModal();
+});
 
 els.operatorAuthDialog?.addEventListener('cancel', (event) => {
   event.preventDefault();
@@ -2317,6 +2480,7 @@ document.querySelector('#reset-demo').addEventListener('click', async () => {
   if (!confirm('서버에 저장된 로컬 상태를 예시 초기값으로 되돌릴까요?')) return;
   const result = await sendCommand('reset_demo');
   if (result.ok) {
+    clearScoutIntakeFeedback();
     closeWorkspaceDialog();
     showToast('서버 예시 상태를 초기화했습니다.');
   }
@@ -2327,6 +2491,7 @@ els.resetConfirmForm?.addEventListener('submit', async (event) => {
   const confirmPhrase = String(els.resetConfirmInput?.value ?? '').trim();
   const result = await sendCommand('reset_demo', { payload: { confirmPhrase } });
   if (result.ok) {
+    clearScoutIntakeFeedback();
     els.resetConfirmDialog?.close();
     closeWorkspaceDialog();
     showToast('확인 문구 검증 후 서버 상태를 예시 초기값으로 되돌렸습니다.');

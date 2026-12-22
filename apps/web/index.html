@@ -413,72 +413,120 @@
     </nav>
 
     <dialog id="candidate-dialog" class="sheet-dialog">
-      <form id="candidate-form" class="dialog-shell">
+      <div class="dialog-shell capture-dialog-shell">
         <header class="dialog-header">
-          <div><p class="section-kicker">Quick capture</p><h2>제품 직접 추가 (15초 빠른 등록)</h2></div>
+          <div><p class="section-kicker capture-kicker">후보 포착 · 일괄 선별</p><h2 id="capture-dialog-title">후보 등록 · Scout 일괄 선별</h2></div>
           <button class="icon-button" type="button" data-close-dialog="candidate-dialog" aria-label="닫기">×</button>
         </header>
-        <div class="form-stack">
-          <p class="form-note">핵심 2가지만 적어도 바로 등록됩니다. 세부 모델·교차 출처·제휴 설정은 아래 펼침 메뉴나 검토 화면에서 채울 수 있습니다.</p>
-          <label>제품명 (필수)<input name="name" maxlength="160" required placeholder="예: 접이식 실리콘 싱크대 물튐 가드" /></label>
-          <label>주요 근거 링크 또는 메모<input name="sourceRef" maxlength="1200" placeholder="상품 URL, 스레드 본문 메모, 스펙 시트 식별자" /></label>
 
-          <div class="preset-group" aria-label="빠른 입력 프리셋">
-            <span class="preset-label">독자 가치 빠른 선택:</span>
-            <div class="preset-chips">
-              <button type="button" class="preset-chip" data-why="전후 사용 장면이 3초 안에 이해되어 저장·질문 반응이 높은 생활 문제 해결템" data-value="유사 저가형과 실제 정품 모델·규격 차이를 구매 전에 바로 구분할 수 있음">생활 문제 해결템</button>
-              <button type="button" class="preset-chip" data-why="책상·주방 공간 낭비를 줄이는 구조라 실측 호환 조건 질문이 많은 아이템" data-value="설치 가능한 두께·크기 한계를 미리 확인해 반품 실수를 줄여줌">공간·데스크 정리</button>
-              <button type="button" class="preset-chip" data-why="바이럴 영상 대비 실제 내구성·세척 편의성 검증 수요가 높은 후보" data-value="광고 문구 대신 확인된 재질 스펙과 단점 한 줄을 명확히 비교할 수 있음">바이럴 팩트체크</button>
-            </div>
-          </div>
-
-          <label>왜 지금 볼 만한가<textarea id="quick-why-now" name="whyNow" rows="2" maxlength="300" required>전후 사용 장면이 직관적이라 실제 모델·규격 확인 수요가 높은 후보</textarea></label>
-          <label>독자에게 어떤 가치가 있는가<textarea id="quick-reader-value" name="readerValue" rows="2" maxlength="300" required>비슷한 외형의 제품 중 정확한 브랜드·모델·설치 한계를 한눈에 구분할 수 있음</textarea></label>
-
-          <details class="detail-accordion">
-            <summary>세부 모델·교차 출처·제휴 옵션 미리 입력 (선택)</summary>
-            <div class="form-stack accordion-inner">
-              <div class="field-grid">
-                <label>브랜드<input name="brand" maxlength="120" placeholder="예: FixtureLab" /></label>
-                <label>모델<input name="model" maxlength="120" placeholder="예: SG-01" /></label>
-              </div>
-              <div class="field-grid">
-                <label>옵션/변형<input name="variant" maxlength="160" placeholder="예: 투명 45cm" /></label>
-                <label>카테고리 레인
-                  <select name="lane">
-                    <option value="practical-novel">실용 신박템</option>
-                    <option value="desk">데스크·수납</option>
-                    <option value="family">가족·생활</option>
-                    <option value="curiosity-only">호기심 탐색</option>
-                  </select>
-                </label>
-              </div>
-              <div class="field-grid">
-                <label>1차 출처 이름<input name="sourceOrigin" maxlength="120" placeholder="예: 제조사페이지" /></label>
-                <label>2차 교차 근거 참조<input name="corroborationRef" maxlength="1200" placeholder="다른 곳에서 확인한 근거" /></label>
-              </div>
-              <label>2차 교차 출처 이름<input name="corroborationOrigin" maxlength="120" placeholder="예: 판매페이지" /></label>
-              <div class="field-grid">
-                <label>미디어 권리<select name="mediaRights"><option value="not_required">미디어 사용 안 함</option><option value="owned">직접 소유/촬영</option><option value="licensed">사용 허가 확인</option><option value="analysis_only">바이럴 참고만 · 텍스트 폴백</option><option value="platform_embed_only">공식 임베드만</option><option value="link_only">원문 링크만</option><option value="unknown">미확인</option><option value="prohibited">재게시 금지</option></select></label>
-                <label>직접 사용<select name="personalUse"><option value="not_confirmed">직접 사용 확인 안 됨</option><option value="confirmed">직접 사용 기록 있음</option></select></label>
-              </div>
-              <label class="checkbox-row"><input name="affiliate" type="checkbox" /><span>제휴 링크를 넣을 예정</span></label>
-              <div class="field-grid">
-                <label>제휴 프로그램
-                  <select name="affiliateNetwork">
-                    <option value="">선택 안 함</option>
-                    <option value="naver_shopping_connect">네이버 쇼핑커넥트</option>
-                    <option value="coupang_partners">쿠팡 파트너스</option>
-                  </select>
-                </label>
-                <label>검증 도착 URL<input name="destinationUrl" maxlength="1200" placeholder="https://..." /></label>
-              </div>
-              <label>제휴 고지 문구<textarea name="disclosure" rows="2" maxlength="500" placeholder="미입력 시 프로그램별 표준 공정위 문구가 자동 입력됩니다"></textarea></label>
-            </div>
-          </details>
+        <div class="capture-mode-tabs" role="tablist" aria-label="후보 등록 방식 선택">
+          <button id="capture-tab-manual" class="capture-mode-tab active" type="button" role="tab" aria-selected="true" aria-controls="candidate-form" data-capture-mode="manual">단일 제품 빠른 등록</button>
+          <button id="capture-tab-scout" class="capture-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="scout-intake-form" data-capture-mode="scout">Scout 일괄 관찰 선별</button>
         </div>
-        <footer class="dialog-actions"><button class="ghost-button" type="button" data-close-dialog="candidate-dialog">취소</button><button class="primary-button" type="submit">후보 추가</button></footer>
-      </form>
+
+        <form id="candidate-form" class="capture-mode-panel" role="tabpanel" aria-labelledby="capture-tab-manual">
+          <div class="form-stack">
+            <p class="form-note">핵심 2가지만 적어도 바로 등록됩니다. 세부 모델·교차 출처·제휴 설정은 아래 펼침 메뉴나 검토 화면에서 채울 수 있습니다.</p>
+            <label>제품명 (필수)<input name="name" maxlength="160" required placeholder="예: 접이식 실리콘 싱크대 물튐 가드" /></label>
+            <label>주요 근거 링크 또는 메모<input name="sourceRef" maxlength="1200" placeholder="상품 URL, 스레드 본문 메모, 스펙 시트 식별자" /></label>
+
+            <div class="preset-group" aria-label="빠른 입력 프리셋">
+              <span class="preset-label">독자 가치 빠른 선택:</span>
+              <div class="preset-chips">
+                <button type="button" class="preset-chip" data-why="전후 사용 장면이 3초 안에 이해되어 저장·질문 반응이 높은 생활 문제 해결템" data-value="유사 저가형과 실제 정품 모델·규격 차이를 구매 전에 바로 구분할 수 있음">생활 문제 해결템</button>
+                <button type="button" class="preset-chip" data-why="책상·주방 공간 낭비를 줄이는 구조라 실측 호환 조건 질문이 많은 아이템" data-value="설치 가능한 두께·크기 한계를 미리 확인해 반품 실수를 줄여줌">공간·데스크 정리</button>
+                <button type="button" class="preset-chip" data-why="바이럴 영상 대비 실제 내구성·세척 편의성 검증 수요가 높은 후보" data-value="광고 문구 대신 확인된 재질 스펙과 단점 한 줄을 명확히 비교할 수 있음">바이럴 팩트체크</button>
+              </div>
+            </div>
+
+            <label>왜 지금 볼 만한가<textarea id="quick-why-now" name="whyNow" rows="2" maxlength="300" required>전후 사용 장면이 직관적이라 실제 모델·규격 확인 수요가 높은 후보</textarea></label>
+            <label>독자에게 어떤 가치가 있는가<textarea id="quick-reader-value" name="readerValue" rows="2" maxlength="300" required>비슷한 외형의 제품 중 정확한 브랜드·모델·설치 한계를 한눈에 구분할 수 있음</textarea></label>
+
+            <details class="detail-accordion">
+              <summary>세부 모델·교차 출처·제휴 옵션 미리 입력 (선택)</summary>
+              <div class="form-stack accordion-inner">
+                <div class="field-grid">
+                  <label>브랜드<input name="brand" maxlength="120" placeholder="예: FixtureLab" /></label>
+                  <label>모델<input name="model" maxlength="120" placeholder="예: SG-01" /></label>
+                </div>
+                <div class="field-grid">
+                  <label>옵션/변형<input name="variant" maxlength="160" placeholder="예: 투명 45cm" /></label>
+                  <label>카테고리 레인
+                    <select name="lane">
+                      <option value="practical-novel">실용 신박템</option>
+                      <option value="desk">데스크·수납</option>
+                      <option value="family">가족·생활</option>
+                      <option value="curiosity-only">호기심 탐색</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="field-grid">
+                  <label>1차 출처 이름<input name="sourceOrigin" maxlength="120" placeholder="예: 제조사페이지" /></label>
+                  <label>2차 교차 근거 참조<input name="corroborationRef" maxlength="1200" placeholder="다른 곳에서 확인한 근거" /></label>
+                </div>
+                <label>2차 교차 출처 이름<input name="corroborationOrigin" maxlength="120" placeholder="예: 판매페이지" /></label>
+                <div class="field-grid">
+                  <label>미디어 권리<select name="mediaRights"><option value="not_required">미디어 사용 안 함</option><option value="owned">직접 소유/촬영</option><option value="licensed">사용 허가 확인</option><option value="analysis_only">바이럴 참고만 · 텍스트 폴백</option><option value="platform_embed_only">공식 임베드만</option><option value="link_only">원문 링크만</option><option value="unknown">미확인</option><option value="prohibited">재게시 금지</option></select></label>
+                  <label>직접 사용<select name="personalUse"><option value="not_confirmed">직접 사용 확인 안 됨</option><option value="confirmed">직접 사용 기록 있음</option></select></label>
+                </div>
+                <label class="checkbox-row"><input name="affiliate" type="checkbox" /><span>제휴 링크를 넣을 예정</span></label>
+                <div class="field-grid">
+                  <label>제휴 프로그램
+                    <select name="affiliateNetwork">
+                      <option value="">선택 안 함</option>
+                      <option value="naver_shopping_connect">네이버 쇼핑커넥트</option>
+                      <option value="coupang_partners">쿠팡 파트너스</option>
+                    </select>
+                  </label>
+                  <label>검증 도착 URL<input name="destinationUrl" maxlength="1200" placeholder="https://..." /></label>
+                </div>
+                <label>제휴 고지 문구<textarea name="disclosure" rows="2" maxlength="500" placeholder="미입력 시 프로그램별 표준 공정위 문구가 자동 입력됩니다"></textarea></label>
+              </div>
+            </details>
+          </div>
+          <footer class="dialog-actions"><button class="ghost-button" type="button" data-close-dialog="candidate-dialog">취소</button><button class="primary-button" type="submit">후보 추가</button></footer>
+        </form>
+
+        <form id="scout-intake-form" class="capture-mode-panel" role="tabpanel" aria-labelledby="capture-tab-scout" hidden>
+          <div class="form-stack">
+            <div class="scout-gate-strip" aria-label="Scout 6신호 선별 기준">
+              <div class="scout-gate-pill"><span>실용성 바닥선</span><strong>≥ 60점</strong></div>
+              <div class="scout-gate-pill"><span>짧은 시연성</span><strong>≥ 55점</strong></div>
+              <div class="scout-gate-pill"><span>불편 명확성</span><strong>≥ 55점</strong></div>
+              <div class="scout-gate-pill"><span>출처·중복 게이트</span><strong>무출처·기믹 자동 탈락</strong></div>
+            </div>
+
+            <div class="field-grid">
+              <label for="scout-signal-preset">기본 관찰 신호 프로필
+                <select id="scout-signal-preset" name="signalPreset">
+                  <option value="practical_verified">실용·시연 확인됨 (권장 · 6신호 82~88점)</option>
+                  <option value="early_review">초기 관찰 메모 (보류 검토선 · 62~66점)</option>
+                  <option value="gimmick_suspect">신기함 위주 기믹 의심 (실용 30점 · 탈락 검증)</option>
+                </select>
+              </label>
+              <div class="scout-sample-box">
+                <span class="preset-label">예시 빠른 채우기</span>
+                <div class="preset-chips">
+                  <button id="scout-sample-practical" class="preset-chip" type="button">실용 2건 예시</button>
+                  <button id="scout-sample-mixed" class="preset-chip" type="button">실용+기믹+무출처 비교</button>
+                </div>
+              </div>
+            </div>
+
+            <label for="scout-batch-input"><span class="label-caption">관찰 후보 목록 (한 줄에 1건 · 최대 25건 · <code>|</code> 구분 또는 JSON 배열)</span>
+              <textarea id="scout-batch-input" rows="5" maxlength="18000" placeholder="예: 실리콘 배수구 역류방지 캡 | 브랜드: DrainGuard | 모델: DG-20 | 옵션: 75mm | 출처1: https://... | 출처2: https://... | 왜지금: 장마철 냄새 차단 질문 급증"></textarea>
+            </label>
+            <p class="field-hint">외부 사이트를 자동 수집하지 않고 붙여넣은 관찰 목록만 격리해 평가합니다. 출처가 없는 줄이나 기믹 전용 후보는 자동 탈락하고, 브랜드·모델·옵션 3가지가 모두 입력되어 기존 후보와 일치하면 입수 순서대로 중복 억제됩니다.</p>
+
+            <p id="scout-parse-error" class="workspace-alert" role="alert" hidden></p>
+            <section id="scout-intake-result" class="scout-result-card" aria-live="polite" hidden></section>
+          </div>
+          <footer class="dialog-actions">
+            <button class="ghost-button" type="button" data-close-dialog="candidate-dialog">닫기</button>
+            <button id="scout-intake-submit" class="primary-button" type="submit">Scout 6신호 일괄 선별</button>
+          </footer>
+        </form>
+      </div>
     </dialog>
 
     <dialog id="suppress-dialog" class="sheet-dialog">
