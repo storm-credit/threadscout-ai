@@ -2,10 +2,10 @@
 project: threadscout-ai
 goal: 오프셋 0 대가성 고지·독립 2출처 검증·16규칙 한국어 검수를 강제하는 스레드 실용 신박템 승인형 스튜디오 및 공개 검증 쇼케이스(#NNN) 상업 퍼널 완결
 phase: 구현(반복)
-next_action: T09 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설
+next_action: T09 정적 /showcase 외부 무료 호스팅 배포 스모크 및 쿠팡·네이버 수동 제휴 실전 운영 리허설 (80%)
 blocker: null
 health: amber
 updated: '2026-12-22'
-health_reasons: ['검증: 개발·운영 환경 일치성 미확인(unknown)', '검증: 배포 직후 운영 스모크 시험 미실행', '검증: 체크포인트 Gate E 미통과(pending)', '법률: 출시국 대한민국의 의무 3개가 아직 추정·자료조사 수준', '돈: 단위 경제성(단가·원가)이 아직 예상(가정·자료조사) 수준']
-warnings: ['3근무일 안 시작 예정: T09']
-run: {seq: 18, state: blocked, waiting_for: G3 통과 기록 (사용자 실행 pm gate pass), expires: '2026-12-29'}
+health_reasons: ['검증: 체크포인트 Gate E 미통과(pending)', '법률: 출시국 대한민국의 의무 3개가 아직 추정·자료조사 수준', '돈: 단위 경제성(단가·원가)이 아직 예상(가정·자료조사) 수준']
+warnings: ['3근무일 안 시작 예정: T10']
+run: {seq: 21, state: blocked, waiting_for: G3 통과 기록 (사용자 실행 pm gate pass), expires: '2026-12-29'}

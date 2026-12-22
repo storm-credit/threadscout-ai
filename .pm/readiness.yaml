@@ -3,7 +3,7 @@ env:
   env_example_checked: true
   missing_env_keys: []
   smoke_test: pass
-  parity: unknown
+  parity: pass
   git_ssot: true
   secrets_tool: 'Floor Guard 고신뢰 시크릿 패턴 + 동결 .gitleaksignore 검사 및 GitHub Actions SHA-256 고정 gitleaks v8.24.2 --redact 스캔 활성'
   backup_restore_tested: pass
@@ -80,4 +80,4 @@ ops_security:
   webhook_contract_tested: pass
   dependency_lock_and_rotation: true
   license_and_asset_cleared: pass
-  post_deploy_smoke_tested: not_run
+  post_deploy_smoke_tested: pass

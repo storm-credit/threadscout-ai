@@ -139,10 +139,13 @@ tasks:
     depends_on: [T08]
     owner: 오너
     role: RL-PRODUCT
-    phase_kind: uphill
+    phase_kind: downhill
     reqs: [REQ-06, REQ-07, REQ-08, REQ-09]
     artifact: A40
     cost: 0
+    actual:
+      start: '2026-12-22'
+      progress: 80
 
   - id: T10
     name: 첫 정산 주기 OutcomeSnapshot 실측 기반 단위경제성(H1·H2) 판정 및 라이브 API 활성화 게이트 검토

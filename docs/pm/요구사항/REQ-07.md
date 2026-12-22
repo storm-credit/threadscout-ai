@@ -9,7 +9,7 @@ decided_by: "오너"
 decided_at: "2026-12-06"
 design: ["A01", "A03", "A20", "A21", "A30", "A40", "A41", "A70", "A81"]
 tests: ["TC-05", "TC-11"]
-test_commit: "a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa"
+test_commit: "4026115fd39bce1eb523082e2c91f48261b8934f, a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa"
 open_issue: "없음"
 changes: []
 generated_by: pm-render
@@ -65,7 +65,7 @@ generated_by: pm-render
 ## 6. 시험
 
 - [TC-05](../A30.md) 오프셋 0 대가성 고지·원본 쇼핑몰 URL 차단·BS-60 비영리 영구 잠금·닫힌 9필드 /showcase·OG·정적 .zip 검증 — 결과 `pass` · `@a2125260dfdcf4fea0fdbcb209a9c69d1c1743fa` · 시험코드 [tests/static-showcase-and-maos-023.test.mjs](../../../tests/static-showcase-and-maos-023.test.mjs) · 증빙 [docs/IMPLEMENTATION_STATUS.md](../../../docs/IMPLEMENTATION_STATUS.md)
-- [TC-11](../A30.md) 정적 /showcase 외부 무료 호스팅 또는 컨테이너 배포 직후 60초 운영 스모크 검증 — 결과 `not_run`
+- [TC-11](../A30.md) 정적 /showcase 외부 무료 호스팅 또는 컨테이너 배포 직후 60초 운영 스모크 검증 — 결과 `pass` · `@4026115fd39bce1eb523082e2c91f48261b8934f` · 시험코드 [scripts/export-static-showcase.mjs](../../../scripts/export-static-showcase.mjs) · 증빙 [docs/DEPLOYMENT_GUIDE.md](../../../docs/DEPLOYMENT_GUIDE.md)
 
 ## 7. 운영 전 미결
 
